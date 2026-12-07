@@ -79,7 +79,7 @@ The plugin is plain JavaScript with no build step. On Desktop, install through *
 
 ## Requirements
 
-- **A media provider** — an OpenRouter API key in the environment variable named by `apiKeyEnv` (default `OPENROUTER_API_KEY`), or a compatible base URL.
+- **A media provider** — OpenRouter is the reference provider; any OpenAI-compatible endpoint works for images and speech, with the differences listed under [Providers and compatibility](#providers-and-compatibility). The key is read from the environment variable named by `apiKeyEnv` (default `OPENROUTER_API_KEY`).
 - **A default model** — the configured session model is used for usage guides, title and description, prompt planning, and research synthesis.
 - **A web search provider** (optional) — needed for the competitor research phase; without it the phase is skipped with the reason.
 
@@ -98,6 +98,45 @@ Settings → Plugins → Designer Copilot. The model dialog under the workspace 
 | `promptPlanning` | `auto` plans the prompt and sizes the media; `off` sends it unchanged |
 | `guidesAuto` | Write a model's usage guide on selection |
 | `requestTimeoutMs`, `tempRetentionDays` | Deadline per request, lifetime of unapproved media |
+
+## Providers and compatibility
+
+OpenRouter is the reference provider, and the one this plugin has actually been tested against. The media calls are plain HTTP, so other OpenAI-compatible aggregators can work — with the differences below.
+
+| Capability | What the plugin calls | OpenRouter | Another OpenAI-compatible aggregator |
+|---|---|---|---|
+| Images | `POST /images` (base64) or `POST /chat/completions` with image output | yes | likely, with the caveats below |
+| Speech | `POST /audio/speech` | yes | only if the gateway exposes TTS |
+| Video | `POST /videos`, then polling the returned `polling_url` | yes | rarely — this is OpenRouter's video-jobs contract |
+| Model catalogue | `/images/models`, `/videos/models`, `/audio/speech/models` | yes | not standard: the picker is empty, type the model slug |
+| Model guides | openrouter.ai documentation | accurate | may be generic or describe the wrong API |
+| Prompt planning, titles, research | the session model (`ctx.llm`) | independent | independent |
+
+Details that matter on another gateway:
+
+- **Auth is `Authorization: Bearer <key>` only.** Gateways that expect `x-api-key` or a query parameter are not supported.
+- **Image settings are OpenRouter extensions.** `resolution` and `aspect_ratio` are sent to `/images`; a strict gateway may reject or ignore them. There is no `size` mapping yet.
+- **`transport: auto`** probes `/images/models`; without that catalogue it assumes the chat protocol and retries the images protocol once on failure.
+- **Video needs the submit-and-poll contract**: `POST /videos` returning a `polling_url`, then a status object with `unsigned_urls`. Without it, `video_generate` fails with the provider's error.
+- **The model guides are generated from openrouter.ai documentation**, so on another provider they may describe the wrong API. The tools still send the prompt to the configured endpoint; read the guide as a hint, not as the provider's manual.
+- **Planning, titles, and research synthesis use the session model**, not the media provider, so they keep working with any media backend.
+
+Configuration for another gateway:
+
+```
+baseUrl: https://your-gateway.example/v1
+apiKeyEnv: YOUR_GATEWAY_KEY
+imageModel: <the image model slug your gateway uses>
+transport: auto            # or images / chat
+```
+
+## Help test another provider
+
+The plugin has only been tested against OpenRouter: images and speech on other aggregators are unverified, and the video endpoint most likely does not exist there. If you can try it with another provider — Together, Fireworks, Groq, a self-hosted gateway, a local OpenAI-compatible server — please report what happened. Both outcomes are useful.
+
+Open an issue listing the provider and base URL (never an API key), the model slugs you configured, which tools worked, and the exact error text:
+
+<https://github.com/Paroca72/dsh-designer-copilot/issues/new?title=Provider%20compatibility&body=Provider%3A%0ABase%20URL%3A%0AModel%20slugs%3A%0AWorked%3A%0AFailed%20with%3A%0A>
 
 ## Examples
 
@@ -130,6 +169,7 @@ confirm the media plan, and approve each asset as it is produced.
 - Approval is per call (a single image in the common case).
 - The Music category is configurable but has no generation tool yet.
 - No seed is stored: the plugin never sends one and the provider does not return it.
+- Only OpenRouter has been tested end to end; other OpenAI-compatible providers are community-verified (see [Providers and compatibility](#providers-and-compatibility)).
 
 ## Development
 
