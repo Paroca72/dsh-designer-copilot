@@ -1,9 +1,28 @@
 {
   "name": "@local/designer-copilot",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.2.0",
   "type": "module",
-  "description": "Generate images, speech, and video in the chat, approve them into a workspace gallery",
+  "description": "Design assistant for DeepSeek Harness: destination-aware media tools, an approval library with regeneration, and a guided website workflow from research to a build brief.",
+  "license": "MIT",
+  "author": "Paroca72",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Paroca72/dsh-designer-copilot.git"
+  },
+  "homepage": "https://github.com/Paroca72/dsh-designer-copilot#readme",
+  "bugs": {
+    "url": "https://github.com/Paroca72/dsh-designer-copilot/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "designer",
+    "design-workflow",
+    "media",
+    "image-generation",
+    "video-generation",
+    "speech",
+    "mockups"
+  ],
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -24,6 +43,10 @@
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
+    "assets",
+    "screenshots.json",
+    "README.md",
+    "LICENSE",
     "icon.svg"
   ],
   "dsh": {

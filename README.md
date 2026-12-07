@@ -1,0 +1,145 @@
+# Designer Copilot
+
+<p align="center">
+  <img src="assets/icon-180.png" width="96" height="96" alt="Designer Copilot icon">
+</p>
+
+<p align="center">
+  <b>A design assistant inside DeepSeek Harness.</b><br>
+  Media tools that plan their own prompts, an approval library, and a guided website workflow — from competitor research to a build brief.
+</p>
+
+<p align="center">
+  <img src="assets/workflow.png" alt="Designer Copilot workflow: propose, research, directions, media plan, handoff">
+</p>
+
+## What it does
+
+Designer Copilot gives the agent two things: hands and a method.
+
+- **Hands** — `image_generate`, `speech_generate`, `video_generate`, and the read-only `media_guide`. Each generation is planned for its destination: a website gets a light tier, a PDF gets print resolution, a social clip gets the right shape and length. The prompt is rewritten for the target model following that model's own usage guide, and the decision is stored with the item.
+- **A method** — a design workflow for a project: propose the plan, research the market, propose three wireframe directions, derive and review a media plan, produce one asset at a time, then hand the implementation a build brief. It lives in the chat as a card and in the right sidebar as a **Designer** tab.
+
+Nothing is generated before the user accepts the workflow, and nothing is saved to the workspace library before the user approves the media.
+
+## Features
+
+### Media generation with a plan
+
+- **Image, speech, and video tools**, available to every agent and subagent; the result appears in the Session that asked for it.
+- **Destination-aware settings** — pass a one-line `context` ("hero image for a responsive website, shown at 1200px"; "full-page illustration for an A4 PDF") and the plugin chooses resolution, aspect ratio, duration, voice, or container. Explicit arguments and configured defaults still win.
+- **Prompt planning** — one extra model pass rewrites the brief for the chosen model using its stored usage guide (the same guide the `media_guide` tool returns). If no model answers, deterministic heuristics still choose the settings and the brief is sent unchanged.
+- **Per-model usage guides** — written once from the provider documentation and cached application-wide.
+
+### Approval and the library
+
+- Generated media is **temporary**: it lives in a plugin-owned store outside the workspace and is deleted when approved, discarded, when the Session ends, or after the retention window.
+- **Approval stays human**: the card has Approve and Discard. Approval copies the media into `<workspace>/.designer-copilot/gallery/Images|Audio|Video` with a JSON sidecar (title, description, prompt, brief, destination, plan, dimensions, bytes).
+- The **Media** button in the chat header opens the workspace library in the native right sidebar: category tabs, properties, delete with confirmation, and **regenerate** from an edited prompt. The item's model and plan settings are reused, and the new bytes replace the old only after the provider answers.
+- The title and description are assigned at creation by the configured model, so the library starts with usable properties.
+
+### The design workflow (website, v1)
+
+```
+propose → research → directions → choose → media plan → confirm → production → handoff
+```
+
+- **Propose** — creates the project and shows a card with the phases and the expected number of assets. Nothing runs before the user accepts.
+- **Research** — searches the market, reads up to four competitor pages, extracts their structure (title, headings, navigation, calls to action), and writes `research.md` with the sources. Without a web provider or results, the phase is skipped with the real reason.
+- **Directions** — three distinct directions, each rendered once at **1K, 16:9** as a **wireframe** (no readable copy, prices, plan names, or logos) in `directions/`. The user chooses one on the card.
+- **Media plan** — at most **8** assets derived from the chosen direction, with kind, purpose, destination, and a draft prompt. The user reviews and confirms.
+- **Production** — the media tools, one asset at a time. Passing `designer_asset: { project, asset }` links a generation to the plan: approving it marks the asset approved with its gallery path, and the last approval moves the project to handoff.
+- **Handoff** — `BRIEF.md` (structure, sections, responsive notes, motion, accessibility, media map, research, build instructions), `tokens.json`, and `assets.json`. The plugin then instructs the agent to implement section by section.
+
+Mockups produced outside the plugin can be attached with `designer_workflow` action `add_directions` (workspace-relative image paths are copied into the project), so the choice stays inside the workflow.
+
+**Artifacts** live in the workspace:
+
+```
+<workspace>/.designer-copilot/design/<project>/
+  workflow.json     state: phase, proposal, directions, media plan, handoff
+  research.md       competitor research with sources
+  directions/       wireframe proposals (never in the media library)
+  BRIEF.md          the build brief
+  tokens.json       colours, typography, spacing, radii
+  assets.json       asset -> section map with workspace paths
+```
+
+The card and the **Designer** tab read the same state through loopback routes; direction images are served from the project folder.
+
+## Install
+
+Requires a DeepSeek Harness build with plugin support (a `dsh.bundle` manifest is declared).
+
+```sh
+dsh plugin --profile <your-profile> add github:Paroca72/dsh-designer-copilot
+```
+
+The plugin is plain JavaScript with no build step. On Desktop, install through **Settings → Plugins** once the plugin is listed in the market, or add the GitHub source from the plugin manager.
+
+## Requirements
+
+- **A media provider** — an OpenRouter API key in the environment variable named by `apiKeyEnv` (default `OPENROUTER_API_KEY`), or a compatible base URL.
+- **A default model** — the configured session model is used for usage guides, title and description, prompt planning, and research synthesis.
+- **A web search provider** (optional) — needed for the competitor research phase; without it the phase is skipped with the reason.
+
+## Configuration
+
+Settings → Plugins → Designer Copilot. The model dialog under the workspace menu lets you pick a model per category from the provider catalogue.
+
+| Field | Meaning |
+|---|---|
+| `baseUrl` | OpenAI-compatible base URL, for example `https://openrouter.ai/api/v1` |
+| `imageModel`, `videoModel`, `speechModel`, `musicModel` | Model slug per category; empty leaves the category unconfigured |
+| `transport` | `auto`, `images`, or `chat` for image models |
+| `apiKeyEnv` | Environment variable holding the API key |
+| `galleryDir` | Gallery directory, relative to the workspace |
+| `defaultAspectRatio`, `defaultResolution` | Values used when a call omits them |
+| `promptPlanning` | `auto` plans the prompt and sizes the media; `off` sends it unchanged |
+| `guidesAuto` | Write a model's usage guide on selection |
+| `requestTimeoutMs`, `tempRetentionDays` | Deadline per request, lifetime of unapproved media |
+
+## Examples
+
+```
+Generate a hero image for the landing page, dark navy and cream, room for a headline.
+```
+```
+Narrate this 20-second product intro in Italian, calm and clear.
+```
+```
+We want to redesign the public website. Propose a design workflow, start from the public pages.
+```
+```
+/project website — the workflow card appears; accept it, then run research, choose a direction,
+confirm the media plan, and approve each asset as it is produced.
+```
+
+## Data and privacy
+
+- The API key is resolved by reference through the harness credentials service; the plugin never stores it.
+- Temporary media lives in `<DSH_HOME>/designer-copilot/tmp` and is deleted on approval, discard, Session disposal, or TTL expiry.
+- The workspace library and design projects are plain files inside the workspace, readable and editable by the user.
+- Competitor research sends the brief and the competitor pages you ask for to the configured web provider; nothing is kept outside the workspace except the model guides in `<DSH_HOME>/designer-copilot/guides`.
+
+## Limitations (v1)
+
+- The design workflow covers **websites/landing pages**; app, PDF/print, brand, and social recipes are on the roadmap.
+- Competitor research is structural (HTML), not visual: screenshots would need a browser the plugin does not drive.
+- Research can take about a minute; the three directions need one image generation each.
+- Approval is per call (a single image in the common case).
+- The Music category is configurable but has no generation tool yet.
+- No seed is stored: the plugin never sends one and the provider does not return it.
+
+## Development
+
+```sh
+node --check index.js client.js media.js planner.js store.js workflow.js research.js directions.js mediaplan.js handoff.js
+node test/host-smoke.mjs
+```
+
+The smoke test stubs the Cordis context, the provider, and the model, and checks the tool contracts, the temporary store, approval and regeneration, the workflow end to end, and the loopback routes.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
