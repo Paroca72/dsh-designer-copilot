@@ -169,6 +169,7 @@ await fs.writeFile(path.join(tmpRoot, 'old-call', 'meta.json'), JSON.stringify({
 const routes = []
 const saved = []
 const llmCalls = []
+let configEdit = null
 const handlers = new Map()
 const session = { id: 'session_smoke' }
 const workspace = {
@@ -323,6 +324,14 @@ const ctx = {
         get: (id) => (id === workspace.id ? workspace : undefined),
         list: () => [workspace],
         resolveByPath: async (target) => (target === workspace.path ? workspace : undefined),
+      }
+    }
+    if (service === 'configEditor') {
+      return {
+        entries: () => [{ id: 'include:designer-copilot' }],
+        edit: async (entry, change) => {
+          configEdit = change({ imageModel: 'mock/old-image' }, {})
+        },
       }
     }
     return undefined
@@ -1201,6 +1210,19 @@ for (const asset of confirmedRoute.assets) {
 const handedRoute = await postWorkflow('handoff', { project: routeProject.id })
 assert.equal(handedRoute.phase, 'done')
 assert.ok(await fs.stat(path.join(cwd, '.designer-copilot', 'design', routeProject.id, 'BRIEF.md')))
+
+// The model dialog writes through the plugin's own config entry, not the
+// settings namespace: a workspace-linked bundle has no settings entry.
+const configRoute = routes.find((entry) => entry.path === '/designer-copilot/config')
+assert.ok(configRoute, 'the config route is registered')
+const configResponse = await configRoute.resource(new Request('http://127.0.0.1/designer-copilot/config', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ key: 'imageModel', value: 'mock/new-image' }),
+}))
+assert.equal(configResponse.status, 200)
+assert.ok(await waitFor(() => configEdit !== null), 'the config edit is applied')
+assert.equal(configEdit.imageModel, 'mock/new-image')
 
 // Mockups produced outside the plugin are attached as directions, so the
 // choice stays inside the workflow.

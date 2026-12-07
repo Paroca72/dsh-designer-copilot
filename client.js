@@ -54,7 +54,7 @@ window.__ModuleLoader__.load({
   cursor: pointer; border: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
 .dc-btn:hover:not(:disabled) { border-color: var(--dsw-alias-brand-primary); }
-.dc-btn[data-primary] { background: var(--dsw-alias-brand-primary);
+.dc-btn[data-primary="true"] { background: var(--dsw-alias-brand-primary);
   border-color: var(--dsw-alias-brand-primary); color: #ffffff; }
 .dc-btn:disabled { opacity: 0.55; cursor: default; }
 .dc-note { font-size: 11px; color: var(--dsw-alias-label-secondary); }
@@ -155,7 +155,7 @@ window.__ModuleLoader__.load({
   cursor: pointer; border: 1px solid transparent; background: transparent;
   color: var(--dsw-alias-label-secondary); }
 .dc-tab:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); }
-.dc-tab[data-active] { color: var(--dsw-alias-label-primary);
+.dc-tab[data-active="true"] { color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-border-l1); }
 .dc-lib-card { box-sizing: border-box; min-height: 440px; max-height: 70vh; overflow-y: auto;
   padding: 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px;
@@ -880,13 +880,11 @@ window.__ModuleLoader__.load({
 
     /** The model dialog: category tabs, the provider catalogue, and a free field. */
     function ModelDialog(props) {
-      const { onClose, translate: t, hostContext: host } = props
+      const { onClose, translate: t } = props
       const [model, setModel] = useState('')
       const [category, setCategory] = useState('image')
       const [custom, setCustom] = useState(false)
       const [catalogue, setCatalogue] = useState(() => MODEL_CHOICES.map((id) => ({ id, name: id, streaming: false })))
-      const [revision, setRevision] = useState(undefined)
-      const [namespace, setNamespace] = useState(PLUGIN_ENTRY)
       const [status, setStatus] = useState({ kind: 'loading', message: '' })
       const dialog = useRef(null)
 
@@ -896,23 +894,6 @@ window.__ModuleLoader__.load({
           setStatus({ kind: 'loading', message: '' })
           let note = ''
           let configured = ''
-          try {
-            const view = unwrap(await hostRemote(host, 'settings').describe())
-            const entries = entriesOf(view)
-            const mine = entries.find((entry) => entry && (entry.ns === PLUGIN_ENTRY || entry.id === PLUGIN_ENTRY))
-              ?? entries.find((entry) => typeof entry?.ns === 'string' && entry.ns.endsWith('designer-copilot'))
-              ?? null
-            if (mine === null) {
-              note = `${t('dialogMissing')} (${PLUGIN_ENTRY})`
-            } else {
-              const value = mine.value !== null && typeof mine.value === 'object' ? mine.value : {}
-              configured = String(value[settingKeyOf(category)] ?? '')
-              setNamespace(mine.ns ?? PLUGIN_ENTRY)
-              setRevision(mine.revision)
-            }
-          } catch (error) {
-            note = String(error && error.message ? error.message : error)
-          }
           let models = null
           try {
             const response = await fetch(`/designer-copilot/models?category=${encodeURIComponent(category)}`, {
@@ -935,7 +916,7 @@ window.__ModuleLoader__.load({
           setStatus(note.length > 0 ? { kind: 'warn', message: note } : { kind: 'ready', message: '' })
         })()
         return () => { live = false }
-      }, [category, host, t])
+      }, [category, t])
 
       useEffect(() => {
         const node = dialog.current
@@ -958,12 +939,18 @@ window.__ModuleLoader__.load({
         }
         setStatus({ kind: 'saving', message: '' })
         try {
-          unwrap(await hostRemote(host, 'settings').update(namespace, { [settingKeyOf(category)]: chosen }, revision))
+          const response = await fetch('/designer-copilot/config', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify({ key: settingKeyOf(category), value: chosen }),
+          })
+          const body = await response.json().catch(() => null)
+          if (!response.ok) throw new Error(String(body?.error ?? `HTTP ${response.status}`))
           onClose()
         } catch (error) {
           setStatus({ kind: 'error', message: String(error && error.message ? error.message : error) })
         }
-      }, [category, host, model, namespace, onClose, revision, t])
+      }, [category, model, onClose, t])
 
       return h('div', null,
         h('div', { key: 'scrim', className: 'dc-scrim', onClick: onClose }),

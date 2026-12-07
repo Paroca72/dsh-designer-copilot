@@ -2337,6 +2337,40 @@ export function apply(ctx, config) {
       if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new Error('invalid body')
       return body
     }
+    // The model dialog writes through the plugin's own config entry: a bundle
+    // installed from a workspace is not a settings namespace, so the settings
+    // service has no entry to update.
+    add('/designer-copilot/config', async (request) => {
+      if (request.method !== 'POST') return new Response('method not allowed', { status: 405 })
+      let body = null
+      try {
+        body = await readJsonBody(request)
+      } catch (error) {
+        return reply({ error: String(error && error.message ? error.message : error) }, 400)
+      }
+      const key = typeof body?.key === 'string' ? body.key.trim() : ''
+      if (!['imageModel', 'videoModel', 'speechModel', 'musicModel'].includes(key)) {
+        return reply({ error: 'unknown config key' }, 400)
+      }
+      const value = typeof body?.value === 'string' ? body.value.trim().slice(0, 200) : ''
+      if (value.length === 0) return reply({ error: 'value is required' }, 400)
+      const editor = ctx.get('configEditor')
+      if (editor === undefined || editor === null || typeof editor.edit !== 'function') {
+        return reply({ error: 'the config editor is unavailable' }, 503)
+      }
+      const entries = typeof editor.entries === 'function' ? editor.entries() : []
+      const entry = entries.find((candidate) => candidate?.id === 'include:designer-copilot')
+        ?? entries.find((candidate) => String(candidate?.id ?? '').includes('designer-copilot'))
+      if (entry === undefined || entry === null) {
+        return reply({ error: 'the plugin config entry is not available' }, 409)
+      }
+      // The edit reconciles the plugin, which disposes this route: answer first,
+      // then persist, so the browser always sees the confirmation.
+      setTimeout(() => {
+        Promise.resolve(editor.edit(entry, (current) => ({ ...current, [key]: value }))).catch(() => {})
+      }, 50)
+      return reply({ ok: true, key, value })
+    })
     add('/designer-copilot/library', async (request) => {
       const url = new URL(request.url, 'http://127.0.0.1')
       const library = await libraryFor({
