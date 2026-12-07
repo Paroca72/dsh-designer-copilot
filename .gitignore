@@ -1,0 +1,6 @@
+# Local artifacts of the plugin, never part of the source
+.designer-copilot/
+.mock-image.b64
+
+# Dependencies
+node_modules/

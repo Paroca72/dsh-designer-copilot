@@ -1,0 +1,3 @@
+- insert:
+    - id: designer-copilot
+      name: '@local/designer-copilot'

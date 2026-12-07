@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Designer Copilot",
+    "description": "Genera immagini, voce e video da un prompt, li mostra in chat e salva quelli approvati in una gallery del workspace.",
+    "detail": "docs/DETAIL.md"
+  }
+}

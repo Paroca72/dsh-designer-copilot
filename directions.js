@@ -1,0 +1,93 @@
+/**
+ * Visual directions for one design brief.
+ *
+ * One model call turns the brief and the competitor research into three
+ * distinct directions (structure first, not only colour). Each direction is
+ * rendered once as a low-resolution page mockup; the images stay in the project
+ * folder, outside the media library, because they are proposals and not
+ * deliverables.
+ *
+ * @module @local/designer-copilot/directions
+ */
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { parseJsonObject } from './planner.js'
+import { projectDirOf } from './workflow.js'
+
+const SYSTEM = 'You are the art director of a design studio. '
+  + 'You receive a design brief and a competitor research note. '
+  + 'You propose three distinct visual directions for the page. '
+  + 'Answer with exactly one JSON object and nothing else:\n'
+  + '{"directions":[{"title":"<at most five words>","rationale":"<one sentence>","prompt":"<the image prompt>"}]}\n'
+  + 'Rules:\n'
+  + '- Each "prompt" describes a website landing page UI mockup for an image model: '
+  + 'layout, hierarchy, section order, palette, typography feel, imagery style, and the viewport. '
+  + '- The three directions must differ in structure, not only in colour.\n'
+  + '- Never name a real brand, logo, or living person.\n'
+  + '- Keep every direction faithful to the brief; the research note suggests patterns, not content to copy.'
+
+const EXTENSIONS = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+}
+
+/** The directions proposed for one brief, normalized. */
+export async function planDirections({ complete, brief, research, count = 3, signal }) {
+  const parts = [
+    'Design brief:',
+    String(brief ?? '').trim().slice(0, 1200),
+    '',
+    'Competitor research note:',
+    String(research ?? '').trim().slice(0, 4000) || '(no research available)',
+    '',
+    `Propose exactly ${count} directions.`,
+  ]
+  const answer = await complete({ system: SYSTEM, user: parts.join('\n'), maxTokens: 1400, signal })
+  const parsed = parseJsonObject(answer?.text ?? '')
+  const list = Array.isArray(parsed?.directions) ? parsed.directions : []
+  const directions = []
+  for (const entry of list.slice(0, count)) {
+    const title = typeof entry?.title === 'string' ? entry.title.trim().slice(0, 120) : ''
+    const prompt = typeof entry?.prompt === 'string' ? entry.prompt.trim().slice(0, 2000) : ''
+    if (title.length === 0 || prompt.length === 0) continue
+    directions.push({
+      id: `direction-${directions.length + 1}`,
+      title,
+      rationale: typeof entry?.rationale === 'string' ? entry.rationale.trim().slice(0, 600) : '',
+      prompt,
+    })
+  }
+  if (directions.length === 0) throw new Error('the model returned no usable direction')
+  return directions
+}
+
+/**
+ * Render each direction once and store the mockups in the project folder.
+ * @param options - the workspace root, the project, the directions, and the
+ * image generator.
+ * @returns the stored directions, with their project-relative image path.
+ */
+export async function writeDirections({ root, projectId, directions, generateImage, signal }) {
+  const dir = path.join(projectDirOf(root, projectId), 'directions')
+  await fs.mkdir(dir, { recursive: true })
+  const stored = []
+  for (const direction of directions) {
+    const image = await generateImage({
+      prompt: direction.prompt,
+      aspectRatio: '16:9',
+      resolution: '1K',
+    }, signal)
+    const extension = EXTENSIONS[image?.mediaType] ?? 'png'
+    const file = `${direction.id}.${extension}`
+    await fs.writeFile(path.join(dir, file), image.data)
+    stored.push({
+      ...direction,
+      imagePath: `directions/${file}`,
+      bytes: image.data.length,
+    })
+  }
+  await fs.writeFile(path.join(dir, 'index.json'), `${JSON.stringify(stored, null, 2)}\n`, 'utf8')
+  return stored
+}

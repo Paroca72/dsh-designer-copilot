@@ -1,0 +1,169 @@
+/**
+ * Handoff: the build brief an agent can implement from.
+ *
+ * One model call derives the page structure and the design tokens from the
+ * chosen direction; the rest is composed deterministically from the project
+ * state, so the brief never disagrees with what was produced. Three files are
+ * written in the project folder: `BRIEF.md`, `tokens.json`, `assets.json`.
+ *
+ * @module @local/designer-copilot/handoff
+ */
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { parseJsonObject } from './planner.js'
+import { handoffReady, projectDirOf } from './workflow.js'
+
+const SYSTEM = 'You are the design lead handing a project to the implementation team. '
+  + 'You receive a brief, the chosen visual direction, and a competitor research note. '
+  + 'You produce the page structure and the design tokens. '
+  + 'Answer with exactly one JSON object and nothing else:\n'
+  + '{"sections":[{"name":"<section name>","layout":"<how it is composed>","notes":"<what matters>"}],'
+  + '"tokens":{"colors":{"background":"<value>","surface":"<value>","text":"<value>","accent":"<value>"},'
+  + '"typography":{"family":"<stack>","scale":"<values>"},"spacing":"<values>","radius":"<values>"}}\n'
+  + 'Rules:\n'
+  + '- Four to eight sections, in the order they appear on the page.\n'
+  + '- "layout" describes the grid and composition, not the copy.\n'
+  + '- Tokens must be concrete, CSS-ready values derived from the direction.\n'
+  + '- Never name a real brand, logo, or living person.'
+
+/** A section name that appears in the asset purpose or destination, or null. */
+function sectionOf(asset, sections) {
+  const text = `${asset.purpose} ${asset.destination}`.toLowerCase()
+  for (const section of sections) {
+    if (section.name.length > 0 && text.includes(section.name.toLowerCase())) return section.name
+  }
+  return null
+}
+
+/** Compose the Markdown brief from the state and the derived structure. */
+function briefOf({ project, direction, research, sections, tokens, assets }) {
+  const lines = [
+    `# ${project.title}`,
+    '',
+    '## Brief',
+    project.brief,
+    '',
+    '## Chosen direction',
+    direction === null || direction === undefined
+      ? '(none recorded)'
+      : `**${direction.title}** — ${direction.rationale}`,
+    '',
+    '## Page structure',
+  ]
+  if (sections.length === 0) {
+    lines.push('_The structure could not be derived; follow the chosen direction._')
+  } else {
+    for (const [index, section] of sections.entries()) {
+      lines.push(`${index + 1}. **${section.name}** — ${section.layout}${section.notes.length > 0 ? ` (${section.notes})` : ''}`)
+    }
+  }
+  lines.push('', '## Design tokens')
+  lines.push(Object.keys(tokens).length === 0
+    ? '_No tokens were derived; use the palette and typography of the chosen direction._'
+    : '```json\n' + JSON.stringify(tokens, null, 2) + '\n```')
+  lines.push('', '## Media assets')
+  if (assets.length === 0) {
+    lines.push('_No approved asset._')
+  } else {
+    lines.push('| Asset | Kind | Purpose | Path |', '|---|---|---|---|')
+    for (const asset of assets) {
+      lines.push(`| ${asset.id} | ${asset.kind} | ${asset.purpose} | ${asset.path ?? '(missing)'} |`)
+    }
+  }
+  lines.push('', '## Research notes', research.trim() || '_No research available._')
+  lines.push(
+    '',
+    '## Build instructions',
+    '- Implement the page section by section, in the order above.',
+    '- Use `tokens.json` for colours, typography, spacing, and radii; do not invent new values.',
+    '- Use `assets.json` to place the media: every path is workspace-relative.',
+    '- Keep the structure of the chosen direction; adapt the details to the project stack.',
+    '- Report which sections are done and what remains.',
+    '',
+  )
+  return lines.join('\n')
+}
+
+/**
+ * Write the handoff artifacts of one project.
+ * @param options - the workspace root, the project, and the sources to compose.
+ * @returns the project-relative paths of the three files.
+ */
+export async function writeHandoff({
+  root,
+  projectId,
+  project,
+  research,
+  direction,
+  assets,
+  complete,
+  signal,
+}) {
+  if (!handoffReady(project)) {
+    throw new Error('the handoff needs every planned asset approved')
+  }
+  let sections = []
+  let tokens = {}
+  try {
+    const answer = await complete({
+      system: SYSTEM,
+      user: [
+        'Design brief:',
+        project.brief,
+        '',
+        'Chosen direction:',
+        direction === null || direction === undefined
+          ? '(none)'
+          : `${direction.title}\n${direction.rationale}\nDirection prompt: ${direction.prompt}`,
+        '',
+        'Competitor research note:',
+        String(research ?? '').trim().slice(0, 3000) || '(no research available)',
+      ].join('\n'),
+      maxTokens: 1800,
+      signal,
+    })
+    const parsed = parseJsonObject(answer?.text ?? '')
+    if (Array.isArray(parsed?.sections)) {
+      sections = parsed.sections
+        .filter((entry) => typeof entry?.name === 'string' && entry.name.trim().length > 0)
+        .slice(0, 8)
+        .map((entry) => ({
+          name: entry.name.trim().slice(0, 120),
+          layout: typeof entry?.layout === 'string' ? entry.layout.trim().slice(0, 300) : '',
+          notes: typeof entry?.notes === 'string' ? entry.notes.trim().slice(0, 300) : '',
+        }))
+    }
+    if (parsed?.tokens !== null && typeof parsed?.tokens === 'object' && !Array.isArray(parsed?.tokens)) {
+      tokens = parsed.tokens
+    }
+  } catch {
+    // A missing structure is not a failed handoff: the brief says so and the
+    // direction still carries the layout intent.
+  }
+  const dir = projectDirOf(root, projectId)
+  const manifest = {
+    project: project.id,
+    title: project.title,
+    assets: assets.map((asset) => ({
+      id: asset.id,
+      kind: asset.kind,
+      purpose: asset.purpose,
+      destination: asset.destination,
+      path: asset.path,
+      width: asset.width,
+      height: asset.height,
+      section: sectionOf(asset, sections),
+    })),
+  }
+  const brief = briefOf({ project, direction, research: String(research ?? ''), sections, tokens, assets })
+  await fs.writeFile(path.join(dir, 'BRIEF.md'), brief, 'utf8')
+  await fs.writeFile(path.join(dir, 'tokens.json'), `${JSON.stringify(tokens, null, 2)}\n`, 'utf8')
+  await fs.writeFile(path.join(dir, 'assets.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
+  return {
+    briefPath: 'BRIEF.md',
+    tokensPath: 'tokens.json',
+    assetsPath: 'assets.json',
+    sections,
+    tokens,
+  }
+}
