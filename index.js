@@ -44,6 +44,7 @@ import {
   readCall,
   readCallFile,
   removeCall,
+  listCalls,
   sweep,
   sweepSession,
   tempRootOf,
@@ -952,7 +953,9 @@ export function apply(ctx, config) {
       + 'The plugin refines the prompt for the configured model, following its guide, and chooses the settings; '
       + 'write `prompt` as the user\'s intent, as a complete art direction: subject, composition, style, palette, and purpose. '
       + 'Pass `context` so the plugin can size the image for where it will be used; call media_guide '
-      + 'when you want to read the configured model\'s own prompting rules.',
+      + 'when you want to read the configured model\'s own prompting rules. '
+      + 'Call this tool directly, not inside run_code, so the approval card renders; the result includes '
+      + 'the temporary path of each file until it is approved or discarded.',
     parameters: {
       prompt: {
         type: 'string',
@@ -1011,9 +1014,10 @@ export function apply(ctx, config) {
             items: {
               type: 'object',
               additionalProperties: false,
-              required: ['index', 'name', 'mediaType', 'bytes'],
+              required: ['index', 'name', 'mediaType', 'bytes', 'path'],
               properties: {
                 index: { type: 'integer' },
+                path: { type: 'string' },
                 name: { type: 'string' },
                 mediaType: { type: 'string' },
                 bytes: { type: 'integer' },
@@ -1031,7 +1035,8 @@ export function apply(ctx, config) {
           + ` with ${value.model} (${value.transport})`
           + `${value.resolution ? ` at ${value.resolution}` : ''}${value.aspectRatio ? ` ${value.aspectRatio}` : ''}.`
           + ' Awaiting user approval in the chat; approved images are saved in the workspace gallery.'
-          + ' Unapproved media is temporary and expires.',
+          + ' Unapproved media is temporary and expires.'
+          + `${typeof value.files[0]?.path === 'string' ? ` Temporary file: ${value.files[0].path}.` : ''}`,
       }],
     },
     async execute(args, exec) {
@@ -1116,6 +1121,7 @@ export function apply(ctx, config) {
           name: file.label || file.name,
           mediaType: file.mediaType,
           bytes: file.bytes,
+          path: file.path,
           ...(file.width === null ? {} : { width: file.width }),
           ...(file.height === null ? {} : { height: file.height }),
         })),
@@ -1133,7 +1139,9 @@ export function apply(ctx, config) {
       + 'The plugin may adjust the text for natural speech and choose voice, pace, and container from `context`; '
       + 'write `text` as the words the user wants spoken. '
       + 'Pass `context` so the plugin can pick the voice, pace, and container for where the clip will be used; '
-      + 'call media_guide when you want to read the configured model\'s own rules.',
+      + 'call media_guide when you want to read the configured model\'s own rules. '
+      + 'Call this tool directly, not inside run_code, so the approval card renders; the result includes '
+      + 'the temporary path of the file until it is approved or discarded.',
     parameters: {
       text: {
         type: 'string',
@@ -1171,7 +1179,7 @@ export function apply(ctx, config) {
       schema: {
         type: 'object',
         additionalProperties: false,
-        required: ['callId', 'model', 'voice', 'mediaType', 'name', 'bytes', 'prompt', 'planSource'],
+        required: ['callId', 'model', 'voice', 'mediaType', 'name', 'bytes', 'prompt', 'planSource', 'path'],
         properties: {
           callId: { type: 'string' },
           model: { type: 'string' },
@@ -1179,6 +1187,7 @@ export function apply(ctx, config) {
           mediaType: { type: 'string' },
           name: { type: 'string' },
           bytes: { type: 'integer' },
+          path: { type: 'string' },
           prompt: { type: 'string' },
           planSource: { type: 'string' },
           planReason: { type: 'string' },
@@ -1187,7 +1196,8 @@ export function apply(ctx, config) {
       render: (_args, value) => [{
         type: 'text',
         text: `Generated ${value.mediaType} speech with ${value.model}. Awaiting user approval in the chat; `
-          + 'unapproved audio is temporary and expires.',
+          + 'unapproved audio is temporary and expires.'
+          + `${typeof value.path === 'string' ? ` Temporary file: ${value.path}.` : ''}`,
       }],
     },
     async execute(args, exec) {
@@ -1276,6 +1286,7 @@ export function apply(ctx, config) {
         mediaType,
         name: file.label || file.name,
         bytes: file.bytes,
+        path: file.path,
         prompt: spoken,
         planSource: plan.source,
         planReason: plan.reason,
@@ -1292,7 +1303,9 @@ export function apply(ctx, config) {
       + 'The plugin refines it for the configured model, following its guide, and chooses duration, resolution, '
       + 'shape, and audio from `context`. '
       + 'Pass `context` so the plugin can size the clip for where it will be used; call media_guide when you '
-      + 'want to read the configured model\'s own rules (supported durations, resolutions, aspect ratios, audio, frames).',
+      + 'want to read the configured model\'s own rules (supported durations, resolutions, aspect ratios, audio, frames). '
+      + 'Call this tool directly, not inside run_code, so the approval card renders; the result includes '
+      + 'the temporary path of the clip until it is approved or discarded.',
     timeoutMs: 900000,
     parameters: {
       prompt: {
@@ -1343,7 +1356,7 @@ export function apply(ctx, config) {
       schema: {
         type: 'object',
         additionalProperties: false,
-        required: ['callId', 'model', 'jobId', 'mediaType', 'name', 'bytes', 'seconds', 'prompt', 'planSource'],
+        required: ['callId', 'model', 'jobId', 'mediaType', 'name', 'bytes', 'seconds', 'prompt', 'planSource', 'path'],
         properties: {
           callId: { type: 'string' },
           model: { type: 'string' },
@@ -1351,6 +1364,7 @@ export function apply(ctx, config) {
           mediaType: { type: 'string' },
           name: { type: 'string' },
           bytes: { type: 'integer' },
+          path: { type: 'string' },
           seconds: { type: 'number' },
           prompt: { type: 'string' },
           planSource: { type: 'string' },
@@ -1363,7 +1377,8 @@ export function apply(ctx, config) {
       render: (_args, value) => [{
         type: 'text',
         text: `Generated a ${value.mediaType} clip with ${value.model} in ${Math.round(value.seconds)}s. `
-          + 'Awaiting user approval in the chat; unapproved video is temporary and expires.',
+          + 'Awaiting user approval in the chat; unapproved video is temporary and expires.'
+          + `${typeof value.path === 'string' ? ` Temporary file: ${value.path}.` : ''}`,
       }],
     },
     async execute(args, exec) {
@@ -1460,6 +1475,7 @@ export function apply(ctx, config) {
         mediaType: 'video/mp4',
         name: file.label || file.name,
         bytes: file.bytes,
+        path: file.path,
         seconds: (Date.now() - startedAt) / 1000,
         prompt: plan.prompt,
         planSource: plan.source,
@@ -2300,6 +2316,35 @@ export function apply(ctx, config) {
           'content-length': String(stored.data.length),
           'cache-control': 'no-store',
         },
+      })
+    })
+
+    // Media produced by any invocation — including a call nested in run_code —
+    // stays pending until it is approved. The Media panel and the header badge
+    // read this list for one Session.
+    add('/designer-copilot/pending', async (request) => {
+      const url = new URL(request.url, 'http://127.0.0.1')
+      const sessionId = url.searchParams.get('session') ?? ''
+      if (sessionId.length === 0) return reply({ error: 'session is required' }, 400)
+      const calls = await listCalls(tempRoot)
+      return reply({
+        items: calls
+          .filter((meta) => meta.sessionId === sessionId)
+          .map((meta) => ({
+            callId: meta.callId,
+            tool: meta.tool,
+            model: meta.model,
+            createdAt: meta.createdAt,
+            prompt: meta.prompt,
+            files: (meta.files ?? []).map((file) => ({
+              index: file.index,
+              name: file.name,
+              mediaType: file.mediaType,
+              bytes: file.bytes,
+              width: file.width,
+              height: file.height,
+            })),
+          })),
       })
     })
 

@@ -29,12 +29,14 @@ Nothing is generated before the user accepts the workflow, and nothing is saved 
 - **Image, speech, and video tools**, available to every agent and subagent; the result appears in the Session that asked for it.
 - **Destination-aware settings** — pass a one-line `context` ("hero image for a responsive website, shown at 1200px"; "full-page illustration for an A4 PDF") and the plugin chooses resolution, aspect ratio, duration, voice, or container. Explicit arguments and configured defaults still win.
 - **Prompt planning** — one extra model pass rewrites the brief for the chosen model using its stored usage guide (the same guide the `media_guide` tool returns). If no model answers, deterministic heuristics still choose the settings and the brief is sent unchanged.
+- **The temporary path is in the result** — every generated file comes back with its absolute path, so a session that needs the bytes (play the clip, embed the image) can use them before approval. The path disappears when the media is approved, discarded, or expires.
 - **Per-model usage guides** — written once from the provider documentation and cached application-wide.
 
 ### Approval and the library
 
 - Generated media is **temporary**: it lives in a plugin-owned store outside the workspace and is deleted when approved, discarded, when the Session ends, or after the retention window.
 - **Approval stays human**: the card has Approve and Discard. Approval copies the media into `<workspace>/.designer-copilot/gallery/Images|Audio|Video` with a JSON sidecar (title, description, prompt, brief, destination, plan, dimensions, bytes).
+- **Nothing gets lost behind PTC**: if a media tool was called from inside `run_code` and the card never mounted, the item still appears in the Media panel under **Waiting for approval** — with the same player, Approve, and Discard — and the **Media** button shows a count badge. The panel reads `GET /designer-copilot/pending` for the Session, so the file is visible however it was generated.
 - The **Media** button in the chat header opens the workspace library in the native right sidebar: category tabs, properties, delete with confirmation, and **regenerate** from an edited prompt. The item's model and plan settings are reused, and the new bytes replace the old only after the provider answers.
 - The title and description are assigned at creation by the configured model, so the library starts with usable properties.
 

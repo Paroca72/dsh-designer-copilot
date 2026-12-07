@@ -149,6 +149,15 @@ async function mtimeOf(dir, now) {
   }
 }
 
+/** Every stored call of one temp store, newest first. */
+export async function listCalls(root) {
+  const calls = await callsOf(root, Date.now())
+  return calls
+    .filter((call) => !call.staging && call.meta !== null)
+    .map((call) => call.meta)
+    .sort((left, right) => Number(right.createdAt ?? 0) - Number(left.createdAt ?? 0))
+}
+
 /**
  * Delete calls older than the retention window, plus abandoned staged
  * directories. A non-positive window disables the TTL (events still purge).

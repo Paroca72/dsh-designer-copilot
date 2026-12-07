@@ -555,6 +555,7 @@ assert.equal(value.files.length, 1)
 assert.equal(value.files[0].mediaType, 'image/png')
 assert.equal(value.files[0].width, 1, 'the plugin reads image dimensions from the stored bytes')
 assert.equal(value.files[0].height, 1)
+assert.ok(typeof value.files[0].path === 'string' && await fs.stat(value.files[0].path), 'the image result names the temporary file')
 assert.equal(value.costUsd, 0.04)
 assert.ok(calls.some((entry) => entry.url.endsWith('/images')), 'should post to the images endpoint')
 
@@ -736,15 +737,35 @@ const speechRequest = calls.find((entry) => entry.url.endsWith('/audio/speech') 
 assert.equal(speechRequest.body.input, 'ENRICHED SPEECH: Ciao dal designer, questa e una prova.')
 assert.equal(speechRequest.body.voice, 'george')
 assert.ok(speechValue.name.endsWith('.mp3'))
+assert.ok(typeof speechValue.path === 'string' && await fs.stat(speechValue.path), 'the result names the temporary file so the session can use it')
 const speechRendered = speech.output.render(undefined, speechValue)
 assert.equal(speechRendered.length, 1)
 assert.equal(speechRendered[0].type, 'text')
+assert.match(speechRendered[0].text, /Temporary file:/)
+
+const pendingRoute = routes.find((entry) => entry.path === '/designer-copilot/pending')
+assert.ok(pendingRoute, 'the pending route is registered')
+const pendingBefore = await (await pendingRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/pending?session=session_smoke',
+))).json()
+const pendingSpeech = pendingBefore.items.find((item) => item.callId === 'call_speech')
+assert.ok(pendingSpeech, 'an unapproved clip is listed as pending')
+assert.equal(pendingSpeech.files[0].mediaType, 'audio/mpeg')
+assert.equal(pendingSpeech.files[0].index, 0)
 
 const speechSaved = await command.definition.handler({
   commandId: 'cmd_5', agent: session, rawInput: 'call_speech voiceover', attachments: [],
   signal: new AbortController().signal,
 })
 assert.equal(speechSaved.kind, 'success', JSON.stringify(speechSaved))
+const pendingAfterSave = await (await pendingRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/pending?session=session_smoke',
+))).json()
+assert.equal(
+  pendingAfterSave.items.some((item) => item.callId === 'call_speech'),
+  false,
+  'approval clears the pending item',
+)
 const speechDir = path.join(cwd, '.designer-copilot', 'gallery', 'Audio')
 const speechEntries = await fs.readdir(speechDir)
 const speechFile = speechEntries.find((entry) => entry.endsWith('.mp3'))
@@ -774,6 +795,7 @@ assert.equal(videoRequest.body.duration, 5)
 assert.equal(videoRequest.body.resolution, '720p')
 assert.equal(videoRequest.body.generate_audio, true)
 assert.ok(videoValue.name.endsWith('.mp4'))
+assert.ok(typeof videoValue.path === 'string' && await fs.stat(videoValue.path), 'the video result names the temporary file')
 const videoSaved = await command.definition.handler({
   commandId: 'cmd_6', agent: session, rawInput: 'call_video', attachments: [],
   signal: new AbortController().signal,

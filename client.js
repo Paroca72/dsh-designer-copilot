@@ -127,6 +127,24 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-primary); border: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-base); }
 .dc-lib-prompt { resize: vertical; min-height: 64px; max-height: 160px; }
+.dc-pending { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px;
+  border: 1px dashed var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); }
+.dc-pending-head { display: flex; align-items: center; justify-content: space-between; }
+.dc-pending-title { font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--dsw-alias-label-secondary); }
+.dc-pending-list { display: flex; flex-direction: column; gap: 8px; }
+.dc-pending-item { display: flex; gap: 10px; align-items: center; padding: 6px;
+  border-radius: 8px; background: whitesmoke; }
+.dc-pending-media { flex: 0 0 auto; }
+.dc-pending-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; display: block; }
+.dc-pending-audio { width: 220px; height: 32px; }
+.dc-pending-video { width: 180px; height: 100px; border-radius: 6px; }
+.dc-pending-meta { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dc-pending-title2 { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dc-pending-actions { display: flex; gap: 6px; }
+.dc-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px;
+  padding: 0 4px; border-radius: 999px; background: var(--dsw-alias-state-error-primary); color: white;
+  font-size: 10px; line-height: 1; }
 .dc-wf { display: flex; flex-direction: column; gap: 10px; }
 .dc-wf-card { max-height: 460px; overflow-y: auto; }
 .dc-wf-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
@@ -242,6 +260,7 @@ window.__ModuleLoader__.load({
         libraryRegenerate: 'Regenerate',
         libraryRegenerating: 'Regenerating…',
         libraryRegeneratingNote: 'This can take a few minutes for video.',
+        libraryPending: 'Waiting for approval',
         libraryRegenerated: 'Regenerated from the edited prompt.',
         designerButton: 'Designer',
         designerEmpty: 'No design project yet. Ask the assistant to propose a workflow.',
@@ -359,6 +378,7 @@ window.__ModuleLoader__.load({
         libraryRegenerate: 'Rigenera',
         libraryRegenerating: 'Rigenerazione…',
         libraryRegeneratingNote: 'Può richiedere qualche minuto per un video.',
+        libraryPending: 'In attesa di approvazione',
         libraryRegenerated: 'Rigenerato dal prompt modificato.',
         designerButton: 'Designer',
         designerEmpty: 'Nessun progetto di design. Chiedi all\'assistente di proporre un workflow.',
@@ -845,12 +865,34 @@ window.__ModuleLoader__.load({
     /** Header action: opens the media library of the Session's workspace. */
     function MediaHeaderButton(props) {
       const t = props.translate
+      const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
+      const [pending, setPending] = useState(0)
+      useEffect(() => {
+        if (sessionId.length === 0) return undefined
+        let live = true
+        const load = async () => {
+          try {
+            const response = await fetch(`/designer-copilot/pending?session=${encodeURIComponent(sessionId)}`, {
+              headers: { accept: 'application/json' },
+            })
+            if (!response.ok) return
+            const body = await response.json()
+            if (live && Array.isArray(body?.items)) setPending(body.items.length)
+          } catch {
+            // The badge is best effort.
+          }
+        }
+        void load()
+        const timer = setInterval(() => { void load() }, 8000)
+        return () => { live = false; clearInterval(timer) }
+      }, [sessionId])
       return h('button', {
         type: 'button',
         className: 'dc-btn dc-header-btn',
         title: t('mediaButton'),
         onClick: () => { if (typeof props.onOpen === 'function') props.onOpen() },
-      }, h(MenuGlyph), h('span', null, t('mediaButton')))
+      }, h(MenuGlyph), h('span', null, t('mediaButton')),
+      pending > 0 && h('span', { key: 'badge', className: 'dc-badge', 'aria-label': t('libraryPending') }, String(pending)))
     }
 
     /** Pencil: edit the properties of one library item. */
@@ -1563,6 +1605,39 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { void load() }, [load])
 
+      const host = props.hostContext
+      const [pending, setPending] = useState([])
+      const loadPending = useCallback(async () => {
+        if (session.length === 0) {
+          setPending([])
+          return
+        }
+        try {
+          const response = await fetch(`/designer-copilot/pending?session=${encodeURIComponent(session)}`, {
+            headers: { accept: 'application/json' },
+          })
+          if (!response.ok) return
+          const body = await response.json()
+          setPending(Array.isArray(body?.items) ? body.items : [])
+        } catch {
+          // The pending list is best effort; the library still renders.
+        }
+      }, [session])
+
+      useEffect(() => { void loadPending() }, [loadPending])
+
+      const pendingAction = useCallback(async (callId, line) => {
+        setStatus({ kind: 'saving', message: '' })
+        try {
+          await runCommand(host, session, line)
+          setStatus({ kind: 'ready', message: '' })
+          await load()
+          await loadPending()
+        } catch (error) {
+          setStatus({ kind: 'error', message: String(error && error.message ? error.message : error) })
+        }
+      }, [host, load, loadPending, session])
+
       useEffect(() => {
         const onKeyDown = (event) => {
           if (event.key !== 'Escape') return
@@ -1785,7 +1860,42 @@ window.__ModuleLoader__.load({
 
       const busy = status.kind === 'saving' || status.kind === 'regenerating'
 
+      const pendingTile = (item) => {
+        const file = Array.isArray(item.files) && item.files.length > 0 ? item.files[0] : null
+        if (file === null) return null
+        const src = mediaUrl(item.callId, file.index)
+        const kind = String(file.mediaType ?? '')
+        return h('div', { key: item.callId, className: 'dc-pending-item' },
+          h('div', { className: 'dc-pending-media' },
+            kind.startsWith('image/') ? h('img', { className: 'dc-pending-thumb', src, alt: file.name })
+              : kind.startsWith('audio/') ? h('audio', { className: 'dc-pending-audio', controls: true, src })
+                : h('video', { className: 'dc-pending-video', controls: true, src })),
+          h('div', { className: 'dc-pending-meta' },
+            h('span', { className: 'dc-pending-title2' },
+              `${String(item.tool ?? '').replace('_generate', '')} · ${String(item.model ?? '')}`),
+            h('div', { className: 'dc-pending-actions' },
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                'data-primary': true,
+                disabled: busy,
+                onClick: () => { void pendingAction(item.callId, `designer-save ${item.callId}`) },
+              }, t('approve')),
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                disabled: busy,
+                onClick: () => { void pendingAction(item.callId, `designer-discard ${item.callId}`) },
+              }, t('discard')))))
+      }
+      const pendingTiles = pending.map(pendingTile).filter(Boolean)
+
       return h('div', { className: 'dc-lib-page' },
+        pendingTiles.length > 0 && h('div', { key: 'pending', className: 'dc-pending' },
+          h('div', { className: 'dc-pending-head' },
+            h('span', { className: 'dc-pending-title' }, t('libraryPending')),
+            h('span', { className: 'dc-note' }, String(pendingTiles.length))),
+          h('div', { className: 'dc-pending-list' }, pendingTiles)),
         h('div', { key: 'tabs', className: 'dc-tabs', role: 'tablist' },
           [['all', t('libraryAll')], ['Images', 'Images'], ['Audio', 'Audio'], ['Video', 'Video']]
             .map(([key, label]) => h('button', {
@@ -1914,7 +2024,7 @@ window.__ModuleLoader__.load({
           ? props.tab.sessionId
           : (typeof props.scope?.sessionId === 'string' ? props.scope.sessionId : ''))
       return h('div', { className: 'dc-lib-pane' },
-        h(MediaLibraryView, { sessionId, translate: props.translate }))
+        h(MediaLibraryView, { sessionId, translate: props.translate, hostContext: props.hostContext }))
     }
 
     /** Byte URL for one temporary media file, served by the Host. */
@@ -2118,6 +2228,7 @@ window.__ModuleLoader__.load({
           sessionId: open.sessionId,
           onClose: () => setDialog(null),
           translate: props.translate,
+          hostContext: props.hostContext,
         })
       }
       return h(ModelDialog, {
@@ -2222,7 +2333,7 @@ window.__ModuleLoader__.load({
           disposers.push(ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
             name: 'sidebar.right.pane.tab',
             key: MEDIA_TAB_ID,
-          }, (props) => h(MediaPane, { ...props, translate }))))
+          }, (props) => h(MediaPane, { ...props, translate, hostContext: ctx }))))
           openMediaPage = () => {
             if (typeof navigation.openTab === 'function') navigation.openTab(MEDIA_TAB_KIND)
           }
