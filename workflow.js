@@ -199,7 +199,7 @@ export async function setResearch(root, id, research) {
 /** Record the three directions of one project. */
 export async function setDirections(root, id, directions) {
   const normalized = (Array.isArray(directions) ? directions : [])
-    .slice(0, 5)
+    .slice(0, 8)
     .map(normalizeDirection)
   return updateProject(root, id, (project) => ({ ...project, directions: normalized }))
 }

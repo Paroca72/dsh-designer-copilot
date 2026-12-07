@@ -391,6 +391,21 @@ assert.equal(
   false,
   'a missing web provider is reported, not thrown',
 )
+const failingSearch = {
+  search: async () => {
+    const error = new Error('no search provider')
+    error.code = 'WEB_PROVIDER_UNAVAILABLE'
+    throw error
+  },
+  fetch: async () => ({}),
+}
+const failedResearch = await researchCompetitors({
+  web: failingSearch,
+  complete: async () => ({ text: 'x' }),
+  brief: 'x',
+})
+assert.equal(failedResearch.ok, false)
+assert.match(failedResearch.reason, /WEB_PROVIDER_UNAVAILABLE/, 'the real search failure is reported')
 
 // Three directions are planned, rendered once at 1K, and stored in the project
 // folder so the library stays free of proposals.
@@ -1186,6 +1201,37 @@ for (const asset of confirmedRoute.assets) {
 const handedRoute = await postWorkflow('handoff', { project: routeProject.id })
 assert.equal(handedRoute.phase, 'done')
 assert.ok(await fs.stat(path.join(cwd, '.designer-copilot', 'design', routeProject.id, 'BRIEF.md')))
+
+// Mockups produced outside the plugin are attached as directions, so the
+// choice stays inside the workflow.
+const attachProject = await createProject(cwd, { title: 'Attach project', brief: 'x' })
+await advancePhase(cwd, attachProject.id, 'directions')
+await fs.writeFile(path.join(cwd, 'agent-mock.png'), PNG_BYTES)
+const attached = await workflow.execute({
+  action: 'add_directions',
+  project: attachProject.id,
+  mockups: [{ title: 'Agent A', rationale: 'built by the agent', source: 'agent-mock.png' }],
+}, wfExec)
+assert.equal(attached.directions.length, 1)
+assert.equal(attached.directions[0].id, 'agent-1')
+assert.ok(await fs.stat(path.join(cwd, '.designer-copilot', 'design', attachProject.id, 'directions', 'agent-1.png')))
+let outsideMockupRefused = false
+try {
+  await workflow.execute({
+    action: 'add_directions',
+    project: attachProject.id,
+    mockups: [{ source: '../escape.png' }],
+  }, wfExec)
+} catch {
+  outsideMockupRefused = true
+}
+assert.ok(outsideMockupRefused, 'a mockup outside the workspace is refused')
+const chosenAttached = await workflow.execute({
+  action: 'choose_direction',
+  project: attachProject.id,
+  direction: 'agent-1',
+}, wfExec)
+assert.equal(chosenAttached.phase, 'media')
 
 await fs.rm(cwd, { recursive: true, force: true })
 await fs.rm(home, { recursive: true, force: true })

@@ -22,6 +22,11 @@ const SYSTEM = 'You are the art director of a design studio. '
   + 'Rules:\n'
   + '- Each "prompt" describes a website landing page UI mockup for an image model: '
   + 'layout, hierarchy, section order, palette, typography feel, imagery style, and the viewport. '
+  + '- The mockup is a WIREFRAME proposal, not a finished page: never put readable marketing copy, '
+  + 'prices, plan names, logos, or invented brand names in it. Describe neutral placeholder blocks '
+  + 'and shapes instead, and never spell the product name inside the image.\n'
+  + '- Use only the colours and typography the brief supplies; when the brief gives none, describe a '
+  + 'restrained neutral palette.\n'
   + '- The three directions must differ in structure, not only in colour.\n'
   + '- Never name a real brand, logo, or living person.\n'
   + '- Keep every direction faithful to the brief; the research note suggests patterns, not content to copy.'
@@ -43,6 +48,7 @@ export async function planDirections({ complete, brief, research, count = 3, sig
     String(research ?? '').trim().slice(0, 4000) || '(no research available)',
     '',
     `Propose exactly ${count} directions.`,
+    'Remember: the mockups are wireframes. No legible copy, no prices, no plan names, no logos, and no product name spelled inside the images.',
   ]
   const answer = await complete({ system: SYSTEM, user: parts.join('\n'), maxTokens: 1400, signal })
   const parsed = parseJsonObject(answer?.text ?? '')

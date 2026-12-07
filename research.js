@@ -113,12 +113,14 @@ export async function researchCompetitors({ web, complete, brief, topic, signal,
     return { ok: false, reason: 'the web service is unavailable' }
   }
   const sources = []
+  let searchFailure = null
   for (const query of queriesFor(topic ?? brief)) {
     if (sources.length >= maxPages) break
     let result = null
     try {
       result = await web.search({ query, maxResults: 6 }, signal)
-    } catch {
+    } catch (error) {
+      searchFailure = error
       continue
     }
     for (const source of Array.isArray(result?.sources) ? result.sources : []) {
@@ -136,7 +138,12 @@ export async function researchCompetitors({ web, complete, brief, topic, signal,
       })
     }
   }
-  if (sources.length === 0) return { ok: false, reason: 'no competitor page was found' }
+  if (sources.length === 0) {
+    const detail = searchFailure === null
+      ? ''
+      : `: ${String(searchFailure.code ?? searchFailure.message ?? searchFailure)}`
+    return { ok: false, reason: `the web search returned no competitor page${detail}` }
+  }
   const pages = []
   for (const source of sources) {
     try {
@@ -160,7 +167,9 @@ export async function researchCompetitors({ web, complete, brief, topic, signal,
       // A page that cannot be read is skipped; the others still serve.
     }
   }
-  if (pages.length === 0) return { ok: false, reason: 'no competitor page could be read' }
+  if (pages.length === 0) {
+    return { ok: false, reason: `the competitor pages could not be read (${sources.length} found)` }
+  }
   if (typeof complete !== 'function') return { ok: false, reason: 'no model is available to summarize the research' }
   try {
     const answer = await complete({

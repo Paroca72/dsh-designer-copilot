@@ -1580,7 +1580,7 @@ export function apply(ctx, config) {
    * talks to the user.
    */
   const workflowTool = () => {
-    const ACTIONS = ['propose', 'start', 'status', 'research', 'directions', 'choose_direction', 'plan_media', 'confirm_media', 'handoff', 'abandon']
+    const ACTIONS = ['propose', 'start', 'status', 'research', 'directions', 'choose_direction', 'add_directions', 'plan_media', 'confirm_media', 'handoff', 'abandon']
     const proposalSystem = 'You are the lead of a design studio. '
       + 'You receive a brief for a website. You answer with exactly one JSON object and nothing else: '
       + '{"title":"<at most five words>","summary":"<two sentences: the phases and what the user will get>",'
@@ -1662,7 +1662,8 @@ export function apply(ctx, config) {
         + 'Use it when the user asks to design a website, app, brand, or print deliverable (not a single image, video, or audio clip): '
         + 'propose the workflow first, start it only after the user accepts, then run one action per phase. '
         + 'Actions: propose (brief), start, status, research, directions, choose_direction (direction), '
-        + 'plan_media, confirm_media (optional assets), handoff, abandon. '
+        + 'add_directions (mockups), plan_media, confirm_media (optional assets), handoff, abandon. '
+        + 'Call it directly, as its own tool call, not inside run_code: the chat card renders only for a direct call. '
         + 'The workflow covers competitor research, three visual directions, a reviewed media plan, production one asset at a time, '
         + 'and a build brief (BRIEF.md, tokens.json, assets.json) that instructs the session agent how to implement the design. '
         + 'Pass designer_asset {project, asset} to the media tools while producing the plan.',
@@ -1689,6 +1690,19 @@ export function apply(ctx, config) {
         direction: {
           type: 'string',
           description: 'Direction id chosen by the user, for action "choose_direction".',
+        },
+        mockups: {
+          type: 'array',
+          description: 'Mockups produced outside the plugin, for action "add_directions": '
+            + 'each { title, rationale, source } with a workspace-relative image path.',
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              rationale: { type: 'string' },
+              source: { type: 'string' },
+            },
+          },
         },
         assets: {
           type: 'array',
@@ -1867,6 +1881,52 @@ export function apply(ctx, config) {
             message: 'Three directions are ready. Ask the user to choose one with choose_direction.',
           }
         }
+        if (action === 'add_directions') {
+          if (project.phase !== 'directions') throw new Error(`add_directions runs in the directions phase, not ${project.phase}`)
+          const entries = Array.isArray(args?.mockups) ? args.mockups : []
+          if (entries.length === 0) throw new Error('add_directions needs at least one mockup')
+          const dir = path.join(projectDirOf(root, project.id), 'directions')
+          await fs.mkdir(dir, { recursive: true })
+          const added = []
+          for (const entry of entries.slice(0, 8)) {
+            const source = typeof entry?.source === 'string' ? entry.source.trim() : ''
+            if (source.length === 0) throw new Error('every mockup needs a source path')
+            const absolute = path.resolve(root, source)
+            if (!absolute.startsWith(path.resolve(root) + path.sep)) {
+              throw new Error(`mockup source must be inside the workspace: ${source}`)
+            }
+            const extension = path.extname(absolute).slice(1).toLowerCase()
+            if (!['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(extension)) {
+              throw new Error(`mockup source must be an image: ${source}`)
+            }
+            const data = await fs.readFile(absolute)
+            if (data.length > 12 * 1024 * 1024) throw new Error(`mockup is too large: ${source}`)
+            const id = `agent-${project.directions.length + added.length + 1}`
+            const file = `${id}.${extension === 'jpeg' ? 'jpg' : extension}`
+            await fs.writeFile(path.join(dir, file), data)
+            const title = typeof entry?.title === 'string' ? entry.title.trim() : ''
+            added.push({
+              id,
+              title: title.length > 0 ? title.slice(0, 120) : `Agent mockup ${added.length + 1}`,
+              rationale: typeof entry?.rationale === 'string' ? entry.rationale.trim().slice(0, 600) : '',
+              imagePath: `directions/${file}`,
+            })
+          }
+          const stored = await setDirections(root, project.id, [...project.directions, ...added])
+          return {
+            action,
+            ok: true,
+            project: project.id,
+            phase: project.phase,
+            directions: stored.directions.map((entry) => ({
+              id: entry.id,
+              title: entry.title,
+              rationale: entry.rationale,
+              imagePath: entry.imagePath,
+            })),
+            message: 'The mockups were added as directions. Ask the user to choose one with choose_direction.',
+          }
+        }
         if (action === 'choose_direction') {
           const direction = typeof args?.direction === 'string' ? args.direction.trim() : ''
           if (direction.length === 0) throw new Error('choose_direction needs a direction id')
@@ -1955,6 +2015,7 @@ export function apply(ctx, config) {
   const WORKFLOW_PLAYBOOK = 'Designer Copilot is installed. '
     + 'When the user asks to design a website, app, brand, or print deliverable '
     + '(not a single image, video, or audio clip), call designer_workflow with action "propose" before generating any media. '
+    + 'Call designer_workflow directly, as its own tool call, not inside run_code: the chat card renders only for a direct call. '
     + 'It proposes a workflow with phases; call "start" only after the user accepts. '
     + 'A request for a single asset continues with image_generate, speech_generate, or video_generate directly.'
   ctx.inject(['systemPrompt'], (scoped) => {

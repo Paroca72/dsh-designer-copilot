@@ -189,16 +189,27 @@ designer_workflow
         → plan_media → confirm_media → handoff        (abandon at any point)
 ```
 
+`add_directions` lets the agent attach mockups it produced outside the plugin
+(workspace-relative image paths are copied into `directions/`), so the choice
+stays inside the workflow.
+
+The card renders only for a **direct** `designer_workflow` call; the prompt
+section tells the agent not to wrap it in `run_code`.
+
 - **propose** creates the project from the brief and shows a card with the
   phases and the expected number of assets; nothing runs before the user
   accepts (card action or `start`).
 - **research** searches the market through `ctx.web`, reads up to four
   competitor pages, extracts their structure (title, headings, navigation, call
-  to action) and writes `research.md` with the sources. Without a web provider
-  the phase is marked `skipped` with the reason and the flow continues.
+  to action) and writes `research.md` with the sources. Without a web provider,
+  without results, or when the pages cannot be read, the phase is marked
+  `skipped` with the real reason (for example `WEB_PROVIDER_UNAVAILABLE`) and
+  the flow continues.
 - **directions** asks the model for three distinct directions (structure first,
   not only colour) and renders each once at **1K, 16:9** in `directions/`.
-  Proposals do not enter the media library.
+  The mockups are wireframes: the prompt forbids readable copy, prices, plan
+  names, logos, and the product name inside the image. Proposals do not enter
+  the media library.
 - **choose_direction** records the user's choice and moves to the media phase.
 - **plan_media** derives at most **8** assets from the chosen direction, with
   kind, purpose, destination, and a draft prompt. The draft is stored; the user
