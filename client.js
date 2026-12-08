@@ -1593,18 +1593,26 @@ window.__ModuleLoader__.load({
           return
         }
         setStatus({ kind: 'loading', message: '' })
-        try {
-          const response = await fetch(`/designer-copilot/library?${scopeQuery}`, {
-            headers: { accept: 'application/json' },
-          })
-          const body = await response.json().catch(() => null)
-          if (!response.ok) throw new Error(String(body?.error ?? `HTTP ${response.status}`))
-          setItems(Array.isArray(body?.items) ? body.items : [])
-          setStatus({ kind: 'ready', message: '' })
-        } catch (error) {
-          setItems([])
-          setStatus({ kind: 'error', message: String(error && error.message ? error.message : error) })
+        let lastError = ''
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            const response = await fetch(`/designer-copilot/library?${scopeQuery}`, {
+              headers: { accept: 'application/json' },
+            })
+            const body = await response.json().catch(() => null)
+            if (!response.ok) throw new Error(String(body?.error ?? `HTTP ${response.status}`))
+            setItems(Array.isArray(body?.items) ? body.items : [])
+            setStatus({ kind: 'ready', message: '' })
+            return
+          } catch (error) {
+            lastError = String(error && error.message ? error.message : error)
+            // A restored tab can mount before the Session's agent is live:
+            // retry briefly before declaring the library broken.
+            if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 700))
+          }
         }
+        setItems([])
+        setStatus({ kind: 'error', message: lastError })
       }, [scopeQuery, t])
 
       useEffect(() => { void load() }, [load])
