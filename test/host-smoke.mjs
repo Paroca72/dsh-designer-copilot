@@ -183,7 +183,45 @@ const workspace = {
 let sessionDirectory = cwd
 const ctx = {
   get: (service) => {
-    if (service === 'webServer') return { register: (route) => { routes.push(route); return () => {} } }
+    if (service === 'webServer') {
+      return {
+        register: (route) => {
+          const entry = { ...route }
+          if (typeof route.handler === 'function' && typeof route.resource !== 'function') {
+            // The Host registers handler routes so POST reaches them; the test
+            // drives the same handler through a Request/Response adapter.
+            entry.resource = async (request) => {
+              const body = Buffer.from(await request.arrayBuffer())
+              const req = {
+                method: request.method,
+                url: new URL(request.url).pathname + new URL(request.url).search,
+                headers: Object.fromEntries(request.headers),
+                async *[Symbol.asyncIterator]() {
+                  if (body.length > 0) yield body
+                },
+              }
+              let status = 200
+              const headers = {}
+              let payload = Buffer.alloc(0)
+              const res = {
+                set statusCode(value) { status = value },
+                get statusCode() { return status },
+                setHeader(key, value) { headers[String(key).toLowerCase()] = String(value) },
+                end(chunk) {
+                  if (chunk !== undefined && chunk !== null) {
+                    payload = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+                  }
+                },
+              }
+              await route.handler(req, res)
+              return new Response(payload.length > 0 ? payload : null, { status, headers })
+            }
+          }
+          routes.push(entry)
+          return () => {}
+        },
+      }
+    }
     if (service === 'llm') {
       return {
         stream: (options) => {

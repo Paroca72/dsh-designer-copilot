@@ -2232,9 +2232,47 @@ export function apply(ctx, config) {
       headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
     })
     const disposers = []
+    // The web server's resource routes answer GET and HEAD only: any other
+    // method is refused with 405 before matching. Every plugin route is
+    // registered as a handler instead, so POST bodies reach the resource.
+    const handleResource = (resource) => async (req, res) => {
+      try {
+        const chunks = []
+        for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+        const body = Buffer.concat(chunks)
+        const method = String(req.method ?? 'GET').toUpperCase()
+        const origin = `http://${req.headers.host ?? '127.0.0.1'}`
+        const url = new URL(String(req.url ?? '/'), origin)
+        const headers = new Headers()
+        for (const [key, value] of Object.entries(req.headers)) {
+          if (Array.isArray(value)) {
+            for (const item of value) headers.append(key, String(item))
+          } else if (value !== undefined) {
+            headers.set(key, String(value))
+          }
+        }
+        const request = new Request(url, {
+          method,
+          headers,
+          ...(method === 'GET' || method === 'HEAD' || body.length === 0 ? {} : { body }),
+        })
+        const response = await resource(request)
+        res.statusCode = response.status
+        response.headers.forEach((value, key) => { res.setHeader(key, value) })
+        if (method === 'HEAD') {
+          res.end()
+          return
+        }
+        res.end(Buffer.from(await response.arrayBuffer()))
+      } catch (error) {
+        res.statusCode = 500
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify({ error: String(error && error.message ? error.message : error) }))
+      }
+    }
     const add = (path, resource) => {
       try {
-        disposers.push(server.register({ kind: 'exact', path, resource }))
+        disposers.push(server.register({ kind: 'exact', path, handler: handleResource(resource) }))
       } catch {
         // Another route already claims this path: the surface degrades, the
         // plugin keeps working.
