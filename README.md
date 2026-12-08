@@ -31,6 +31,7 @@ Nothing is generated before the user accepts the workflow, and nothing is saved 
 - **Prompt planning** — one extra model pass rewrites the brief for the chosen model using its stored usage guide (the same guide the `media_guide` tool returns). If no model answers, deterministic heuristics still choose the settings and the brief is sent unchanged.
 - **The temporary path is in the result** — every generated file comes back with its absolute path, so a session that needs the bytes (play the clip, embed the image) can use them before approval. The path disappears when the media is approved, discarded, or expires.
 - **Per-model usage guides** — written once from the provider documentation and cached application-wide.
+- **A media policy in the prompt** — the plugin announces that any request to create speech, images, or video goes through its tools (not SAPI, ffmpeg, or ad-hoc scripts), so generated media reaches the chat and the library instead of a temporary folder. The tool result carries the temporary path, so the file is usable before approval.
 
 ### Approval and the library
 

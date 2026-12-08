@@ -947,6 +947,7 @@ export function apply(ctx, config) {
   const imageTool = () => ({
     name: 'image_generate',
     description: 'Generate images from a text prompt and show them in the chat. '
+      + 'Use this tool for every image generation request; do not write image files with scripts. '
       + 'The user approves each image before it is saved into the workspace gallery; '
       + 'an unapproved image is discarded and never reaches the gallery. '
       + 'Use it for mockups, UI concepts, illustrations, and assets. '
@@ -1134,6 +1135,7 @@ export function apply(ctx, config) {
   const speechTool = () => ({
     name: 'speech_generate',
     description: 'Synthesize speech from text and show the audio in the chat. '
+      + 'Use this tool for every speech or audio generation request; do not synthesize audio with local tools or scripts. '
       + 'The user approves each clip before it is saved; an unapproved clip is discarded. '
       + 'Use it for narration, voice-over, and spoken previews. '
       + 'The plugin may adjust the text for natural speech and choose voice, pace, and container from `context`; '
@@ -1298,6 +1300,7 @@ export function apply(ctx, config) {
   const videoTool = () => ({
     name: 'video_generate',
     description: 'Generate a video from a prompt and show it in the chat. This is a long job: usually one to three minutes. '
+      + 'Use this tool for every video generation request; do not render clips with scripts. '
       + 'The user approves each clip before it is saved; an unapproved clip is discarded. '
       + 'Write the prompt as a complete shot: subject, action, camera movement, lighting, and style. '
       + 'The plugin refines it for the configured model, following its guide, and chooses duration, resolution, '
@@ -2034,6 +2037,17 @@ export function apply(ctx, config) {
     + 'Call designer_workflow directly, as its own tool call, not inside run_code: the chat card renders only for a direct call. '
     + 'It proposes a workflow with phases; call "start" only after the user accepts. '
     + 'A request for a single asset continues with image_generate, speech_generate, or video_generate directly.'
+  // A local SAPI/ffmpeg file is not a plugin call: nothing appears in the chat
+  // and nothing reaches the library, so the rule has to be in the prompt too.
+  const MEDIA_POLICY = 'Media policy: when the user asks to create, record, synthesize, or generate speech, '
+    + 'voice-over, narration, TTS, an image, or a video — including audio generated only as input for a transcriber '
+    + 'or a test — use speech_generate, image_generate, or video_generate. '
+    + 'Do not synthesize media with local tools or scripts (Windows SAPI/System.Speech, ffmpeg, sox) and do not '
+    + 'write media files yourself. Call the tool directly as its own tool call, not inside run_code, so the approval '
+    + 'card renders. The result includes the temporary path: the file is usable immediately (play it, transcribe it, '
+    + 'embed it); approval only decides whether it stays in the workspace library. '
+    + 'Fall back to a local method only if the user explicitly asks for an offline/local file or another provider, '
+    + 'or if the tool reports that no model is configured; say that you did.'
   ctx.inject(['systemPrompt'], (scoped) => {
     const prompt = scoped.get('systemPrompt')
     if (prompt === undefined || prompt === null || typeof prompt.section !== 'function') return
@@ -2041,6 +2055,11 @@ export function apply(ctx, config) {
       name: 'designer-copilot-workflow',
       order: 850,
       text: WORKFLOW_PLAYBOOK,
+    }))
+    scoped.effect(() => prompt.section({
+      name: 'designer-copilot-media',
+      order: 851,
+      text: MEDIA_POLICY,
     }))
   })
 
