@@ -2350,9 +2350,10 @@ window.__ModuleLoader__.load({
         })))
         // DSH's native right Sidebar: register the page type and its body, so
         // the column opens on our library instead of a floating window.
-        ctx.inject(['sidebarRightTabs', 'sidebarRight'], (scoped) => {
+        ctx.inject(['sidebarRightTabs', 'sidebarRight', 'layout'], (scoped) => {
           const tabs = scoped.get('sidebarRightTabs')
           const navigation = scoped.get('sidebarRight')
+          const layout = scoped.get('layout')
           if (tabs === undefined || navigation === undefined || typeof tabs.register !== 'function') return
           const disposers = []
           try {
@@ -2371,6 +2372,11 @@ window.__ModuleLoader__.load({
             key: MEDIA_TAB_ID,
           }, (props) => h(MediaPane, { ...props, translate, hostContext: ctx }))))
           openMediaPage = () => {
+            // Opening a tab does not open the column: a closed right Sidebar
+            // would swallow the click. Open it first, then switch the tab.
+            if (layout !== undefined && layout !== null && typeof layout.openRightbar === 'function') {
+              layout.openRightbar(true, false)
+            }
             if (typeof navigation.openTab === 'function') navigation.openTab(MEDIA_TAB_KIND)
           }
           try {
@@ -2385,6 +2391,9 @@ window.__ModuleLoader__.load({
               key: DESIGNER_TAB_ID,
             }, (props) => h(WorkflowPane, { ...props, translate }))))
             openDesignerPage = () => {
+              if (layout !== undefined && layout !== null && typeof layout.openRightbar === 'function') {
+                layout.openRightbar(true, false)
+              }
               if (typeof navigation.openTab === 'function') navigation.openTab(DESIGNER_TAB_KIND)
             }
           } catch {
