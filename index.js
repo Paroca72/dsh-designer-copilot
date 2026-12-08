@@ -15,6 +15,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { CATEGORIES, createMedia, guideRootOf, slugify } from './media.js'
 import { planMedia, parseJsonObject } from './planner.js'
@@ -2524,6 +2525,47 @@ export function apply(ctx, config) {
           'cache-control': 'no-store',
         },
       })
+    })
+    // Open one library item with the operating system's default application:
+    // the photo viewer for images, the media player for audio and video. The
+    // path is validated against the workspace library, so nothing outside it
+    // can be opened.
+    add('/designer-copilot/library/open', async (request) => {
+      if (request.method !== 'POST') return new Response('method not allowed', { status: 405 })
+      let body = null
+      try {
+        body = await readJsonBody(request)
+      } catch (error) {
+        return reply({ error: String(error && error.message ? error.message : error) }, 400)
+      }
+      const library = await libraryFor({ workspaceId: body.workspace, sessionId: body.session })
+      if (library === null) return reply({ error: 'unknown workspace' }, 404)
+      if (typeof body?.path !== 'string' || body.path.length === 0) {
+        return reply({ error: 'path is required' }, 400)
+      }
+      const target = libraryPathOf(library.root, library.dir, body.path)
+      if (target === null || target.endsWith('.json')) return reply({ error: 'bad path' }, 400)
+      try {
+        const stat = await fs.stat(target)
+        if (!stat.isFile()) return reply({ error: 'not a file' }, 400)
+      } catch {
+        return reply({ error: 'not found' }, 404)
+      }
+      const [command, args] = process.platform === 'win32'
+        ? ['explorer.exe', [target]]
+        : process.platform === 'darwin'
+          ? ['open', [target]]
+          : ['xdg-open', [target]]
+      try {
+        const child = spawn(command, args, { detached: true, stdio: 'ignore' })
+        child.on('error', () => {})
+        child.unref()
+      } catch (error) {
+        return reply({
+          error: `could not open the file: ${String(error && error.message ? error.message : error)}`,
+        }, 500)
+      }
+      return reply({ ok: true })
     })
     add('/designer-copilot/library/update', async (request) => {
       if (request.method !== 'POST') return new Response('method not allowed', { status: 405 })

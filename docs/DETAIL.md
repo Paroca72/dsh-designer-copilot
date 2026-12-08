@@ -169,7 +169,8 @@ It is backed by the loopback routes `GET /designer-copilot/library`,
 `POST /designer-copilot/library/regenerate` and
 `POST /designer-copilot/library/delete`; the header entry passes only its
 `session`, which the Host resolves to that Session's workspace, while every path
-is validated against the workspace library root. `GET /designer-copilot/pending`
+is validated against the workspace library root. `POST /designer-copilot/library/open`
+opens one validated library file with the OS default application. `GET /designer-copilot/pending`
 lists the unapproved calls of one Session (used by the Media panel section and
 the header badge), and `/designer-copilot/media` serves their bytes until the
 call is approved or discarded.

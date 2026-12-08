@@ -952,6 +952,23 @@ const traversal = await libraryFileRoute.resource(new Request(
 ))
 assert.equal(traversal.status, 400, 'a path outside the library is refused')
 
+// The preview opens the file with the OS default app; the route validates the
+// path first, so nothing outside the library can be opened.
+const openRoute = routes.find((entry) => entry.path === '/designer-copilot/library/open')
+assert.ok(openRoute !== undefined, 'the open route is registered')
+const badOpen = await openRoute.resource(new Request('http://127.0.0.1/designer-copilot/library/open', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ workspace: 'ws_smoke', path: '../secret.txt' }),
+}))
+assert.equal(badOpen.status, 400, 'a path outside the library is refused')
+const missingOpen = await openRoute.resource(new Request('http://127.0.0.1/designer-copilot/library/open', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ workspace: 'nope', path: 'Images/x.png' }),
+}))
+assert.equal(missingOpen.status, 404)
+
 const libraryUpdateRoute = routes.find((entry) => entry.path === '/designer-copilot/library/update')
 assert.ok(libraryUpdateRoute !== undefined, 'the library update route should be registered')
 const updated = await libraryUpdateRoute.resource(new Request('http://127.0.0.1/designer-copilot/library/update', {

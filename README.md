@@ -39,6 +39,7 @@ Nothing is generated before the user accepts the workflow, and nothing is saved 
 - **Approval stays human**: the card has Approve and Discard. Approval copies the media into `<workspace>/.designer-copilot/gallery/Images|Audio|Video` with a JSON sidecar (title, description, prompt, brief, destination, plan, dimensions, bytes).
 - **Nothing gets lost behind PTC**: if a media tool was called from inside `run_code` and the card never mounted, the item still appears in the Media panel under **Waiting for approval** — with the same player, Approve, and Discard — and the **Media** button shows a count badge. The panel reads `GET /designer-copilot/pending` for the Session, so the file is visible however it was generated.
 - The **Media** button in the chat header opens the workspace library in the native right sidebar: category tabs, properties, delete with confirmation, and **regenerate** from an edited prompt. The item's model and plan settings are reused, and the new bytes replace the old only after the provider answers.
+- **The preview opens the file** with the operating system's default application — the photo viewer for images, the media player for audio and video — through a validated loopback route, so the library never has to embed its own player.
 - The title and description are assigned at creation by the configured model, so the library starts with usable properties.
 
 ### The design workflow (website, v1)

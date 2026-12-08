@@ -108,6 +108,11 @@ window.__ModuleLoader__.load({
 .dc-lib-thumb { width: 100%; height: 104px; border-radius: 7px; background: var(--dsw-alias-bg-layer-2);
   object-fit: cover; display: flex; align-items: center; justify-content: center;
   font-size: 26px; color: var(--dsw-alias-label-secondary); }
+.dc-lib-open { padding: 0; border: 0; cursor: pointer; overflow: hidden; }
+.dc-lib-open:hover { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.dc-lib-open:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.dc-lib-thumb-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dc-lib-play { display: grid; place-items: center; width: 100%; height: 100%; font-size: 28px; }
 .dc-lib-name { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dc-lib-desc { font-size: 11px; color: var(--dsw-alias-label-secondary);
@@ -290,6 +295,7 @@ window.__ModuleLoader__.load({
         designerPhase_done: 'Done',
         designerPhase_abandoned: 'Abandoned',
         libraryEdit: 'Edit',
+        libraryOpen: 'Open',
         librarySave: 'Save',
         libraryCancel: 'Cancel',
         libraryDelete: 'Delete',
@@ -408,6 +414,7 @@ window.__ModuleLoader__.load({
         designerPhase_done: 'Fatto',
         designerPhase_abandoned: 'Abbandonato',
         libraryEdit: 'Modifica',
+        libraryOpen: 'Apri',
         librarySave: 'Salva',
         libraryCancel: 'Annulla',
         libraryDelete: 'Elimina',
@@ -1807,6 +1814,24 @@ window.__ModuleLoader__.load({
         + `&path=${encodeURIComponent(item.path)}`
         + (item.rev ? `&v=${encodeURIComponent(item.rev)}` : '')
 
+      const openLibraryItem = async (item) => {
+        const scope = workspace.length > 0 ? { workspace } : { session }
+        if (scope.workspace === undefined && scope.session === undefined) return
+        try {
+          const response = await fetch('/designer-copilot/library/open', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify({ ...scope, path: item.path }),
+          })
+          const body = await response.json().catch(() => null)
+          if (!response.ok || body?.ok !== true) {
+            throw new Error(String(body?.error ?? `HTTP ${response.status}`))
+          }
+        } catch (error) {
+          setStatus({ kind: 'error', message: String(error && error.message ? error.message : error) })
+        }
+      }
+
       const tileOf = (item) => {
         if (deleting === item.path) {
           return h('div', { key: item.path, className: 'dc-lib-tile' },
@@ -1824,10 +1849,17 @@ window.__ModuleLoader__.load({
         }
         const isImage = String(item.mediaType ?? '').startsWith('image/')
         const isVideo = String(item.mediaType ?? '').startsWith('video/')
+        const thumb = h('button', {
+          type: 'button',
+          className: 'dc-lib-thumb dc-lib-open',
+          title: t('libraryOpen'),
+          'aria-label': `${t('libraryOpen')}: ${item.name}`,
+          onClick: () => { void openLibraryItem(item) },
+        }, isImage
+          ? h('img', { className: 'dc-lib-thumb-img', src: mediaSrc(item), alt: item.name, loading: 'lazy' })
+          : h('span', { className: 'dc-lib-play', 'aria-hidden': true }, isVideo ? '🎬' : '🎵'))
         return h('div', { key: item.path, className: 'dc-lib-tile' },
-          isImage
-            ? h('img', { className: 'dc-lib-thumb', src: mediaSrc(item), alt: item.name, loading: 'lazy' })
-            : h('div', { className: 'dc-lib-thumb' }, isVideo ? '🎬' : '🎵'),
+          thumb,
           h('div', { className: 'dc-lib-name', title: item.name }, item.name),
           item.description.length > 0 && h('div', { className: 'dc-lib-desc' }, item.description),
           h('div', { className: 'dc-lib-actions' },
