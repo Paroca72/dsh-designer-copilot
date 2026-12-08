@@ -2063,11 +2063,7 @@ export function apply(ctx, config) {
     }))
   })
 
-  ctx.effect(() => ctx.commands.register({
-    name: 'designer-save',
-    description: 'Approve a generated media item (image, audio, or video) into the workspace gallery.',
-    input: { hint: '<callId> [name]' },
-    async handler(invocation) {
+  const saveCommand = async (invocation) => {
       const raw = invocation.rawInput.trim()
       const callId = raw.split(/\s+/)[0] ?? ''
       if (callId.length === 0) {
@@ -2178,14 +2174,15 @@ export function apply(ctx, config) {
         kind: 'success',
         text: `Saved ${written.length === 1 ? 'file' : `${written.length} files`} to ${written.join(', ')}`,
       }
-    },
+  }
+  ctx.effect(() => ctx.commands.register({
+    name: 'designer-save',
+    description: 'Approve a generated media item (image, audio, or video) into the workspace gallery.',
+    input: { hint: '<callId> [name]' },
+    handler: saveCommand,
   }))
 
-  ctx.effect(() => ctx.commands.register({
-    name: 'designer-discard',
-    description: 'Delete the temporary media of a generated call that was not saved.',
-    input: { hint: '<callId>' },
-    async handler(invocation) {
+  const discardCommand = async (invocation) => {
       const callId = invocation.rawInput.trim().split(/\s+/)[0] ?? ''
       if (callId.length === 0) {
         return { kind: 'error', text: 'Usage: /designer-discard <callId>' }
@@ -2194,7 +2191,12 @@ export function apply(ctx, config) {
       return removed
         ? { kind: 'success', text: `Discarded: the temporary media of ${callId} was deleted.` }
         : { kind: 'error', text: `No temporary media found for call ${callId}.` }
-    },
+  }
+  ctx.effect(() => ctx.commands.register({
+    name: 'designer-discard',
+    description: 'Delete the temporary media of a generated call that was not saved.',
+    input: { hint: '<callId>' },
+    handler: discardCommand,
   }))
 
   /**
@@ -2434,6 +2436,45 @@ export function apply(ctx, config) {
         Promise.resolve(editor.edit(entry, (current) => ({ ...current, [key]: value }))).catch(() => {})
       }, 50)
       return reply({ ok: true, key, value })
+    })
+
+    // Approve and Discard act through loopback routes, not the Client command
+    // bridge: the bridge is optional at runtime and stale after a plugin reload,
+    // so the same gesture has to work from the Media panel and the cards.
+    add('/designer-copilot/media/approve', async (request) => {
+      if (request.method !== 'POST') return new Response('method not allowed', { status: 405 })
+      let body = null
+      try {
+        body = await readJsonBody(request)
+      } catch (error) {
+        return reply({ error: String(error && error.message ? error.message : error) }, 400)
+      }
+      const sessionId = typeof body?.session === 'string' ? body.session : ''
+      const callId = typeof body?.callId === 'string' ? body.callId.trim() : ''
+      if (sessionId.length === 0 || callId.length === 0) {
+        return reply({ error: 'session and callId are required' }, 400)
+      }
+      const agent = resolveAgent(sessionId)
+      if (agent === undefined || agent === null) return reply({ error: 'unknown session' }, 404)
+      const result = await saveCommand({
+        rawInput: callId,
+        agent,
+        signal: AbortSignal.timeout(120_000),
+      })
+      return reply({ ok: result.kind === 'success', ...result }, result.kind === 'success' ? 200 : 409)
+    })
+    add('/designer-copilot/media/discard', async (request) => {
+      if (request.method !== 'POST') return new Response('method not allowed', { status: 405 })
+      let body = null
+      try {
+        body = await readJsonBody(request)
+      } catch (error) {
+        return reply({ error: String(error && error.message ? error.message : error) }, 400)
+      }
+      const callId = typeof body?.callId === 'string' ? body.callId.trim() : ''
+      if (callId.length === 0) return reply({ error: 'callId is required' }, 400)
+      const result = await discardCommand({ rawInput: callId })
+      return reply({ ok: result.kind === 'success', ...result }, result.kind === 'success' ? 200 : 404)
     })
     add('/designer-copilot/library', async (request) => {
       const url = new URL(request.url, 'http://127.0.0.1')

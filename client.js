@@ -491,23 +491,21 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Run one registered human command from the card.
-     * The Client command Remote is addressed by session id, because every
-     * Session is agent-backed, and answers a `{ ok, value }` envelope.
+     * Approve or discard one temporary call through the loopback route.
+     * The Client command bridge is optional and stale after a plugin reload,
+     * so the buttons must not depend on it.
      */
-    async function runCommand(ctx, sessionId, line) {
-      const commands = ctx.remote && ctx.remote.commands
-      if (!commands || typeof commands.execute !== 'function') {
-        throw new Error('command bridge unavailable')
+    async function mediaAction(sessionId, callId, kind) {
+      const response = await fetch(`/designer-copilot/media/${kind}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ session: sessionId, callId }),
+      })
+      const body = await response.json().catch(() => null)
+      if (!response.ok || body?.ok !== true) {
+        throw new Error(String(body?.error ?? body?.text ?? `HTTP ${response.status}`))
       }
-      const result = await commands.execute(sessionId, line, [])
-      if (!result || result.ok !== true) {
-        const error = result && result.error
-        const detail = error ? `${error.code ?? 'error'}${error.message ? `: ${error.message}` : ''}` : 'no answer'
-        throw new Error(`command failed (${detail})`)
-      }
-      if (result.value === undefined) throw new Error('unknown or malformed command')
-      return result.value.result
+      return body
     }
 
     /** Wall clock shown while the model draws. */
@@ -532,14 +530,13 @@ window.__ModuleLoader__.load({
       const failure = settled ? failureOf(block) : null
       const [status, setStatus] = useState('idle')
       const [message, setMessage] = useState('')
-      const host = props.hostContext
 
       const approve = useCallback(async () => {
         if (status === 'saving' || status === 'saved') return
         setStatus('saving')
         setMessage('')
         try {
-          const outcome = await runCommand(host, sessionId, `designer-save ${callId}`)
+          const outcome = await mediaAction(sessionId, callId, 'approve')
           const text = typeof outcome?.text === 'string' ? outcome.text : ''
           if (outcome?.kind === 'error') {
             setStatus('failed')
@@ -558,15 +555,15 @@ window.__ModuleLoader__.load({
           setStatus('failed')
           setMessage(text)
         }
-      }, [callId, host, sessionId, status, t])
+      }, [callId, sessionId, status, t])
 
       const discard = useCallback(() => {
         setStatus('discarded')
         setMessage('')
         // Delete the temporary bytes now; a missing bridge keeps the UI state
         // and the sweep will still reclaim the file at its retention limit.
-        void runCommand(host, sessionId, `designer-discard ${callId}`).catch(() => {})
-      }, [callId, host, sessionId])
+        void mediaAction(sessionId, callId, 'discard').catch(() => {})
+      }, [callId, sessionId])
 
       if (!settled) {
         const ratio = 16 / 9
@@ -706,15 +703,15 @@ window.__ModuleLoader__.load({
       const discard = useCallback(() => {
         setStatus('discarded')
         setMessage('')
-        void runCommand(host, sessionId, `designer-discard ${callId}`).catch(() => {})
-      }, [callId, host, sessionId])
+        void mediaAction(sessionId, callId, 'discard').catch(() => {})
+      }, [callId, sessionId])
 
       const approve = useCallback(async () => {
         if (status === 'saving' || status === 'saved') return
         setStatus('saving')
         setMessage('')
         try {
-          const outcome = await runCommand(host, sessionId, `designer-save ${callId}`)
+          const outcome = await mediaAction(sessionId, callId, 'approve')
           const text = typeof outcome?.text === 'string' ? outcome.text : ''
           if (outcome?.kind === 'error') {
             setStatus('failed')
@@ -733,7 +730,7 @@ window.__ModuleLoader__.load({
           setStatus('failed')
           setMessage(text)
         }
-      }, [callId, host, sessionId, status, t])
+      }, [callId, sessionId, status, t])
 
       if (!settled) {
         return h('div', { className: 'dc-card', 'data-dc-phase': phase, 'data-dc-call': callId },
@@ -1605,7 +1602,6 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { void load() }, [load])
 
-      const host = props.hostContext
       const [pending, setPending] = useState([])
       const loadPending = useCallback(async () => {
         if (session.length === 0) {
@@ -1626,17 +1622,17 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { void loadPending() }, [loadPending])
 
-      const pendingAction = useCallback(async (callId, line) => {
+      const pendingAction = useCallback(async (callId, kind) => {
         setStatus({ kind: 'saving', message: '' })
         try {
-          await runCommand(host, session, line)
+          await mediaAction(session, callId, kind)
           setStatus({ kind: 'ready', message: '' })
           await load()
           await loadPending()
         } catch (error) {
           setStatus({ kind: 'error', message: String(error && error.message ? error.message : error) })
         }
-      }, [host, load, loadPending, session])
+      }, [load, loadPending, session])
 
       useEffect(() => {
         const onKeyDown = (event) => {
@@ -1879,13 +1875,13 @@ window.__ModuleLoader__.load({
                 className: 'dc-btn',
                 'data-primary': true,
                 disabled: busy,
-                onClick: () => { void pendingAction(item.callId, `designer-save ${item.callId}`) },
+                onClick: () => { void pendingAction(item.callId, 'approve') },
               }, t('approve')),
               h('button', {
                 type: 'button',
                 className: 'dc-btn',
                 disabled: busy,
-                onClick: () => { void pendingAction(item.callId, `designer-discard ${item.callId}`) },
+                onClick: () => { void pendingAction(item.callId, 'discard') },
               }, t('discard')))))
       }
       const pendingTiles = pending.map(pendingTile).filter(Boolean)
@@ -2127,15 +2123,15 @@ window.__ModuleLoader__.load({
       const discard = useCallback(() => {
         setStatus('discarded')
         setMessage('')
-        void runCommand(host, sessionId, `designer-discard ${callId}`).catch(() => {})
-      }, [callId, host, sessionId])
+        void mediaAction(sessionId, callId, 'discard').catch(() => {})
+      }, [callId, sessionId])
 
       const approve = useCallback(async () => {
         if (status === 'saving' || status === 'saved') return
         setStatus('saving')
         setMessage('')
         try {
-          const outcome = await runCommand(host, sessionId, `designer-save ${callId}`)
+          const outcome = await mediaAction(sessionId, callId, 'approve')
           const text = typeof outcome?.text === 'string' ? outcome.text : ''
           if (outcome?.kind === 'error') {
             setStatus('failed')
@@ -2154,7 +2150,7 @@ window.__ModuleLoader__.load({
           setStatus('failed')
           setMessage(text)
         }
-      }, [callId, host, sessionId, status, t])
+      }, [callId, sessionId, status, t])
 
       if (!settled) {
         return h('div', { className: 'dc-card', 'data-dc-phase': phase, 'data-dc-call': callId },

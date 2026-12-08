@@ -766,11 +766,68 @@ assert.equal(
   false,
   'approval clears the pending item',
 )
+
+// Approve and Discard from the panel go through loopback routes, not the Client
+// command bridge: the same gesture must work without that bridge.
+const routeValue = await speech.execute(
+  { text: 'Approvato dal pannello.' },
+  { callId: 'call_route', agent: session, signal: new AbortController().signal },
+)
+assert.equal(routeValue.mediaType, 'audio/mpeg')
+const approveRoute = routes.find((entry) => entry.path === '/designer-copilot/media/approve')
+assert.ok(approveRoute !== undefined, 'the approve route is registered')
+const approveResponse = await approveRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/media/approve',
+  {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ session: 'session_smoke', callId: 'call_route' }),
+  },
+))
+assert.equal(approveResponse.status, 200)
+const approveBody = await approveResponse.json()
+assert.equal(approveBody.ok, true)
+assert.match(approveBody.text, /Saved/)
+const pendingAfterApprove = await (await pendingRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/pending?session=session_smoke',
+))).json()
+assert.equal(
+  pendingAfterApprove.items.some((item) => item.callId === 'call_route'),
+  false,
+  'the approve route clears the pending item',
+)
+
+const dropValue = await speech.execute(
+  { text: 'Da scartare.' },
+  { callId: 'call_drop', agent: session, signal: new AbortController().signal },
+)
+assert.equal(dropValue.mediaType, 'audio/mpeg')
+const discardRoute = routes.find((entry) => entry.path === '/designer-copilot/media/discard')
+assert.ok(discardRoute !== undefined, 'the discard route is registered')
+const discardResponse = await discardRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/media/discard',
+  {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ session: 'session_smoke', callId: 'call_drop' }),
+  },
+))
+assert.equal(discardResponse.status, 200)
+const pendingAfterDiscard = await (await pendingRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/pending?session=session_smoke',
+))).json()
+assert.equal(
+  pendingAfterDiscard.items.some((item) => item.callId === 'call_drop'),
+  false,
+  'the discard route deletes the temporary file',
+)
 const speechDir = path.join(cwd, '.designer-copilot', 'gallery', 'Audio')
 const speechEntries = await fs.readdir(speechDir)
-const speechFile = speechEntries.find((entry) => entry.endsWith('.mp3'))
-assert.ok(speechFile, 'the approved clip should exist on disk')
-const speechMeta = JSON.parse(await fs.readFile(path.join(speechDir, `${speechFile}.json`), 'utf8'))
+const speechMetas = await Promise.all(speechEntries
+  .filter((entry) => entry.endsWith('.mp3.json'))
+  .map(async (entry) => JSON.parse(await fs.readFile(path.join(speechDir, entry), 'utf8'))))
+const speechMeta = speechMetas.find((meta) => meta.prompt === 'ENRICHED SPEECH: Ciao dal designer, questa e una prova.')
+assert.ok(speechMeta, 'the approved clip should exist on disk')
 assert.equal(speechMeta.model, 'mock/tts', 'the sidecar names the speech model that produced the clip')
 assert.equal(speechMeta.mediaType, 'audio/mpeg')
 assert.equal(speechMeta.transport, '/audio/speech')
