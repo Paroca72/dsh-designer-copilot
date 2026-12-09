@@ -44,7 +44,7 @@ Nothing is generated before the user accepts the workflow, and nothing is saved 
 - **The preview opens the file** with the operating system's default application — the photo viewer for images, the media player for audio and video — through a validated loopback route, so the library never has to embed its own player.
 - The title and description are assigned at creation by the configured model, so the library starts with usable properties.
 
-### The design workflow (website, app, and PDF, v1)
+### The design workflow (website, app, and PDF)
 
 ```
 propose → research → directions → choose → media plan → confirm → production → handoff
@@ -194,15 +194,20 @@ confirm the media plan, and approve each asset as it is produced.
 - The workspace library and design projects are plain files inside the workspace, readable and editable by the user.
 - Competitor research sends the research query to the configured web provider; when the headless-browser fallback is used, the query goes to DuckDuckGo (then Bing) from the machine's own IP, and the competitor pages are read through the harness web provider. Nothing is kept outside the workspace except the model guides in `<DSH_HOME>/designer-copilot/guides`.
 
-## Limitations (v1)
+## Limitations
 
-- The design workflow covers **websites/landing pages**, **mobile apps**, and **print PDFs**; brand and social recipes are on the roadmap.
-- Competitor research is structural (HTML), not visual: the headless browser is used for discovery only. Capturing screenshots of competitor pages is on the roadmap.
-- Research can take about a minute; the three directions need one image generation each.
-- Approval is per call (a single image in the common case).
-- The Music category is configurable but has no generation tool yet.
-- No seed is stored: the plugin never sends one and the provider does not return it.
-- Only OpenRouter has been tested end to end; other OpenAI-compatible providers are community-verified (see [Providers and compatibility](#providers-and-compatibility)).
+What the plugin does not do today, as opposed to what is merely planned:
+
+- **Two recipes are missing** — brand identity and social campaigns. The workflow covers websites/landing pages, mobile apps, and print PDFs.
+- **Competitor research is structural, not visual** — the headless browser is used for discovery only, so no screenshots of competitor pages are captured or compared.
+- **Approval is per call, not per file** — a call that returns several files is approved as a unit; the batch buttons cover a whole Session instead.
+- **The Music category is configurable but has no generation tool**, so a music model slug does nothing yet.
+- **No seed is stored** — the plugin never sends one and the provider does not return it, so a generation cannot be reproduced bit for bit.
+- **Only OpenRouter is verified end to end.** Another OpenAI-compatible gateway may work for images and speech; treat the rest as untested (see [Help test another provider](#help-test-another-provider)).
+- **The research phase usually skips** without a search provider, for the network reasons described above. It is optional by design: the workflow continues to the directions.
+- **The exported PDF is RGB.** CMYK conversion is a prepress step the plugin does not perform, so a print shop still has to convert the file.
+
+Planned work and the reasoning behind it live in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Development
 

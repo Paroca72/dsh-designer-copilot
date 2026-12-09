@@ -187,7 +187,7 @@ media plan, guides production, and hands the build brief to the session agent.
 It owns the state; the agent runs the actions and talks to the user.
 
 A short prompt section tells the agent when to use it: a request to design a
-website, a mobile app, or a print PDF (v1), not a single image, video, or audio
+website, a mobile app, or a print PDF, not a single image, video, or audio
 clip, starts with `designer_workflow` action `propose`. Single assets keep using
 the media tools directly.
 
@@ -268,13 +268,13 @@ resolved against the project directory.
 
 ## Limitations
 
-- The design workflow covers **websites/landing pages** in v1; app, PDF/print,
-  brand, and social recipes are in the roadmap.
+- The design workflow covers **websites/landing pages**, **mobile apps**, and
+  **print PDFs**; brand and social recipes are in the roadmap.
 - Competitor research is structural (HTML: headings, navigation, calls to
-  action), not visual: screenshots would need a browser the plugin does not
-  drive.
-- Research can take about a minute and the three directions need one image
-  generation each; both run inside a single tool call.
+  action), not visual: the headless browser only discovers URLs, so no
+  screenshot of a competitor page is captured.
+- Research takes about a minute when it finds pages; the three directions need
+  one image generation each; both run inside a single tool call.
 - The tool and the sidebar act on the **most recent active** project of a
   workspace; older projects stay readable on disk.
 - A generated asset advances the plan only when the generation carried

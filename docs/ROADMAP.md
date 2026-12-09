@@ -1,13 +1,14 @@
 # Roadmap
 
-Stato delle decisioni e lavoro rimandato. La v1 è l'unica parte da completare
-prima di aggiungere altre ricette.
+Stato delle decisioni e lavoro rimandato. La v1 è chiusa: le tre ricette sono
+implementate e provate dal vivo, e il lavoro che resta è elencato in fondo.
 
 ## Decisioni prese
 
 - **Architettura**: il plugin è il regista (stato, ricerca, piano media,
   handoff); l'agente di sessione è l'esecutore e parla con l'utente.
-- **v1**: una sola ricetta, **sito/landing**, completa end-to-end.
+- **Ricette**: sito/landing, app e PDF, complete end-to-end e verificate dal
+  vivo (la v1 iniziale prevedeva il solo sito/landing).
 
 ## v1 — Workflow sito/landing, app e PDF (implementato)
 
