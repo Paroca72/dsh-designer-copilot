@@ -552,6 +552,50 @@ const tokens = JSON.parse(await fs.readFile(path.join(projectDir, 'tokens.json')
 assert.equal(tokens.colors.accent, '#ff2d55')
 const manifest = JSON.parse(await fs.readFile(path.join(projectDir, 'assets.json'), 'utf8'))
 assert.equal(manifest.assets[0].section, 'Opening', 'the model asset mapping is used')
+
+// The app recipe: portrait screen directions and a screen-structure brief.
+const appBriefProject = await createProject(wfRoot, {
+  type: 'app',
+  title: 'App brief',
+  brief: 'A mobile app for a coffee subscription.',
+})
+let appAspect = ''
+await writeDirections({
+  root: wfRoot,
+  projectId: appBriefProject.id,
+  directions: [{ id: 'direction-1', title: 'Home', rationale: '', prompt: 'a home screen' }],
+  type: 'app',
+  generateImage: async ({ aspectRatio }) => {
+    appAspect = aspectRatio
+    return { data: Buffer.from('app'), mediaType: 'image/png' }
+  },
+})
+assert.equal(appAspect, '9:16', 'app directions render portrait')
+const appHandoff = await writeHandoff({
+  root: wfRoot,
+  projectId: appBriefProject.id,
+  project: {
+    ...appBriefProject,
+    mediaPlan: { confirmedAt: '2026-01-01T00:00:00.000Z', assets: handoffProject.mediaPlan.assets },
+  },
+  research: '',
+  direction: { title: 'Warm', rationale: '', prompt: 'warm app' },
+  assets: handoffProject.mediaPlan.assets,
+  complete: async () => ({
+    text: JSON.stringify({
+      sections: [{ name: 'Home', layout: 'feed', notes: '' }],
+      assets: [{ id: 'hero', section: 'Home' }],
+      tokens: { colors: { background: '#fff' } },
+    }),
+  }),
+})
+assert.equal(appHandoff.briefPath, 'BRIEF.md')
+const appBriefText = await fs.readFile(
+  path.join(wfRoot, '.designer-copilot', 'design', appBriefProject.id, 'BRIEF.md'),
+  'utf8',
+)
+assert.match(appBriefText, /## Screen structure/, 'the app brief speaks of screens')
+assert.match(appBriefText, /Implement the screens and the navigation/)
 let handoffRefused = false
 try {
   await writeHandoff({
@@ -1297,6 +1341,13 @@ const proposed = await workflow.execute({ action: 'propose', brief: 'A landing p
 assert.equal(proposed.ok, true)
 assert.equal(proposed.phase, 'proposal')
 assert.equal(proposed.expectedAssets, 3)
+const appProposed = await workflow.execute(
+  { action: 'propose', brief: 'A mobile app for a coffee subscription', type: 'app' },
+  wfExec,
+)
+assert.equal(appProposed.ok, true)
+const appProposalProject = await readProject(cwd, appProposed.project)
+assert.equal(appProposalProject.type, 'app', 'the app recipe is recorded on the project')
 const wfId = proposed.project
 const wfDir = path.join(cwd, '.designer-copilot', 'design', wfId)
 assert.ok(await fs.stat(path.join(wfDir, 'workflow.json')), 'the proposal creates the project state')

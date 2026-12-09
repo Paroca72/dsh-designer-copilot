@@ -2,9 +2,9 @@
  * Media plan for one chosen direction.
  *
  * One model call reads the brief, the chosen direction, and the competitor
- * research, and lists the assets the page needs: kind, purpose, destination,
- * and a draft prompt. The list is capped and validated here, because the user
- * reviews it before a single provider call is spent.
+ * research, and lists the assets the deliverable needs: kind, purpose,
+ * destination, and a draft prompt. The list is capped and validated here,
+ * because the user reviews it before a single provider call is spent.
  *
  * @module @local/designer-copilot/mediaplan
  */
@@ -14,20 +14,28 @@ export const MAX_ASSETS = 8
 
 const KINDS = ['image', 'video', 'speech']
 
-const SYSTEM = 'You are the media planner of a design studio. '
-  + 'You receive a design brief, the chosen visual direction, and a competitor research note. '
-  + 'You list the media assets the page needs so the design can be built. '
-  + 'Answer with exactly one JSON object and nothing else:\n'
-  + '{"assets":[{"kind":"image|video|speech","purpose":"<what it is for>",'
-  + '"destination":"<where and how it is used on the page>","prompt":"<a draft generation prompt>"}]}\n'
-  + 'Rules:\n'
-  + '- At most 8 assets. Prefer fewer, well-chosen ones over a long list.\n'
-  + '- "purpose" names the page section or role (hero, section background, product shot, avatar, ambience, narration).\n'
-  + '- "destination" says how it is displayed (full-bleed 16:9 hero, square card at 640px, 8-second muted loop, 20-second voice-over).\n'
-  + '- For images, avoid asking the model to render text or logos.\n'
-  + '- For video, say whether it is muted and how long it is.\n'
-  + '- For speech, say the tone and the approximate length.\n'
-  + '- Only plan what the page actually needs; never invent content the brief does not support.'
+function systemFor(type) {
+  const app = type === 'app'
+  return 'You are the media planner of a design studio. '
+    + 'You receive a design brief, the chosen visual direction, and a competitor research note. '
+    + (app
+      ? 'You list the media assets the mobile app needs so the design can be built: app icon, '
+        + 'onboarding illustrations, store screenshots, empty states, and similar. '
+      : 'You list the media assets the page needs so the design can be built. ')
+    + 'Answer with exactly one JSON object and nothing else:\n'
+    + '{"assets":[{"kind":"image|video|speech","purpose":"<what it is for>",'
+    + '"destination":"<where and how it is used>","prompt":"<a draft generation prompt>"}]}\n'
+    + 'Rules:\n'
+    + '- At most 8 assets. Prefer fewer, well-chosen ones over a long list.\n'
+    + (app
+      ? '- "purpose" names the app screen or role (app icon, onboarding, home, empty state, store screenshot, ...).\n'
+      : '- "purpose" names the page section or role (hero, section background, product shot, avatar, ambience, narration).\n')
+    + '- "destination" says how it is displayed (full-bleed 16:9 hero, square card at 640px, 8-second muted loop, 20-second voice-over).\n'
+    + '- For images, avoid asking the model to render text or logos.\n'
+    + '- For video, say whether it is muted and how long it is.\n'
+    + '- For speech, say the tone and the approximate length.\n'
+    + '- Only plan what the deliverable actually needs; never invent content the brief does not support.'
+}
 
 /** One asset, normalized; unusable entries are dropped. */
 function normalizeAsset(raw, index) {
@@ -55,11 +63,14 @@ export async function planMediaAssets({
   direction,
   research,
   maxAssets = MAX_ASSETS,
+  type = 'website',
   signal,
 }) {
   const parts = [
     'Design brief:',
     String(brief ?? '').trim().slice(0, 1200),
+    '',
+    `Project type: ${type === 'app' ? 'mobile app' : 'website'}`,
     '',
     'Chosen direction:',
     direction === null || direction === undefined
@@ -71,7 +82,7 @@ export async function planMediaAssets({
     '',
     `List at most ${maxAssets} assets.`,
   ]
-  const answer = await complete({ system: SYSTEM, user: parts.join('\n'), maxTokens: 1800, signal })
+  const answer = await complete({ system: systemFor(type), user: parts.join('\n'), maxTokens: 1800, signal })
   const parsed = parseJsonObject(answer?.text ?? '')
   const list = Array.isArray(parsed?.assets) ? parsed.assets : []
   const assets = []

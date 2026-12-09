@@ -3,9 +3,10 @@
  *
  * One model call turns the brief and the competitor research into three
  * distinct directions (structure first, not only colour). Each direction is
- * rendered once as a low-resolution page mockup; the images stay in the project
+ * rendered once as a low-resolution mockup; the images stay in the project
  * folder, outside the media library, because they are proposals and not
- * deliverables.
+ * deliverables. A website direction is a landscape page; an app direction is a
+ * portrait screen.
  *
  * @module @local/designer-copilot/directions
  */
@@ -14,22 +15,31 @@ import path from 'node:path'
 import { parseJsonObject } from './planner.js'
 import { projectDirOf } from './workflow.js'
 
-const SYSTEM = 'You are the art director of a design studio. '
-  + 'You receive a design brief and a competitor research note. '
-  + 'You propose three distinct visual directions for the page. '
-  + 'Answer with exactly one JSON object and nothing else:\n'
-  + '{"directions":[{"title":"<at most five words>","rationale":"<one sentence>","prompt":"<the image prompt>"}]}\n'
-  + 'Rules:\n'
-  + '- Each "prompt" describes a website landing page UI mockup for an image model: '
-  + 'layout, hierarchy, section order, palette, typography feel, imagery style, and the viewport. '
-  + '- The mockup is a WIREFRAME proposal, not a finished page: never put readable marketing copy, '
-  + 'prices, plan names, logos, or invented brand names in it. Describe neutral placeholder blocks '
-  + 'and shapes instead, and never spell the product name inside the image.\n'
-  + '- Use only the colours and typography the brief supplies; when the brief gives none, describe a '
-  + 'restrained neutral palette.\n'
-  + '- The three directions must differ in structure, not only in colour.\n'
-  + '- Never name a real brand, logo, or living person.\n'
-  + '- Keep every direction faithful to the brief; the research note suggests patterns, not content to copy.'
+function systemFor(type) {
+  const app = type === 'app'
+  return 'You are the art director of a design studio. '
+    + 'You receive a design brief and a competitor research note. '
+    + (app
+      ? 'You propose three distinct visual directions for a mobile app. '
+      : 'You propose three distinct visual directions for the page. ')
+    + 'Answer with exactly one JSON object and nothing else:\n'
+    + '{"directions":[{"title":"<at most five words>","rationale":"<one sentence>","prompt":"<the image prompt>"}]}\n'
+    + 'Rules:\n'
+    + (app
+      ? '- Each "prompt" describes a mobile app UI mockup for an image model: one key screen '
+        + '(onboarding, home, or a signature flow), navigation, layout, hierarchy, palette, '
+        + 'typography feel, imagery style, and a portrait phone viewport. '
+      : '- Each "prompt" describes a website landing page UI mockup for an image model: '
+        + 'layout, hierarchy, section order, palette, typography feel, imagery style, and the viewport. ')
+    + '- The mockup is a WIREFRAME proposal, not a finished page: never put readable marketing copy, '
+    + 'prices, plan names, logos, or invented brand names in it. Describe neutral placeholder blocks '
+    + 'and shapes instead, and never spell the product name inside the image.\n'
+    + '- Use only the colours and typography the brief supplies; when the brief gives none, describe a '
+    + 'restrained neutral palette.\n'
+    + '- The three directions must differ in structure, not only in colour.\n'
+    + '- Never name a real brand, logo, or living person.\n'
+    + '- Keep every direction faithful to the brief; the research note suggests patterns, not content to copy.'
+}
 
 const EXTENSIONS = {
   'image/png': 'png',
@@ -39,10 +49,12 @@ const EXTENSIONS = {
 }
 
 /** The directions proposed for one brief, normalized. */
-export async function planDirections({ complete, brief, research, count = 3, signal }) {
+export async function planDirections({ complete, brief, research, count = 3, type = 'website', signal }) {
   const parts = [
     'Design brief:',
     String(brief ?? '').trim().slice(0, 1200),
+    '',
+    `Project type: ${type === 'app' ? 'mobile app' : 'website'}`,
     '',
     'Competitor research note:',
     String(research ?? '').trim().slice(0, 4000) || '(no research available)',
@@ -50,7 +62,7 @@ export async function planDirections({ complete, brief, research, count = 3, sig
     `Propose exactly ${count} directions.`,
     'Remember: the mockups are wireframes. No legible copy, no prices, no plan names, no logos, and no product name spelled inside the images.',
   ]
-  const answer = await complete({ system: SYSTEM, user: parts.join('\n'), maxTokens: 1400, signal })
+  const answer = await complete({ system: systemFor(type), user: parts.join('\n'), maxTokens: 1400, signal })
   const parsed = parseJsonObject(answer?.text ?? '')
   const list = Array.isArray(parsed?.directions) ? parsed.directions : []
   const directions = []
@@ -75,14 +87,14 @@ export async function planDirections({ complete, brief, research, count = 3, sig
  * image generator.
  * @returns the stored directions, with their project-relative image path.
  */
-export async function writeDirections({ root, projectId, directions, generateImage, signal }) {
+export async function writeDirections({ root, projectId, directions, generateImage, type = 'website', signal }) {
   const dir = path.join(projectDirOf(root, projectId), 'directions')
   await fs.mkdir(dir, { recursive: true })
   const stored = []
   for (const direction of directions) {
     const image = await generateImage({
       prompt: direction.prompt,
-      aspectRatio: '16:9',
+      aspectRatio: type === 'app' ? '9:16' : '16:9',
       resolution: '1K',
     }, signal)
     const extension = EXTENSIONS[image?.mediaType] ?? 'png'

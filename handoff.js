@@ -13,20 +13,27 @@ import path from 'node:path'
 import { parseJsonObject } from './planner.js'
 import { handoffReady, projectDirOf } from './workflow.js'
 
-const SYSTEM = 'You are the design lead handing a project to the implementation team. '
-  + 'You receive a brief, the chosen visual direction, and a competitor research note. '
-  + 'You produce the page structure and the design tokens. '
-  + 'Answer with exactly one JSON object and nothing else:\n'
-  + '{"sections":[{"name":"<section name>","layout":"<how it is composed>","notes":"<what matters>"}],'
-  + '"assets":[{"id":"<asset id>","section":"<exact section name>"}],'
-  + '"tokens":{"colors":{"background":"<value>","surface":"<value>","text":"<value>","accent":"<value>"},'
-  + '"typography":{"family":"<stack>","scale":"<values>"},"spacing":"<values>","radius":"<values>"}}\n'
-  + 'Rules:\n'
-  + '- Four to eight sections, in the order they appear on the page.\n'
-  + '- "layout" describes the grid and composition, not the copy.\n'
-  + '- Map every approved asset to exactly one section, using the exact section name.\n'
-  + '- Tokens must be concrete, CSS-ready values derived from the direction.\n'
-  + '- Never name a real brand, logo, or living person.'
+function systemFor(type) {
+  const app = type === 'app'
+  return 'You are the design lead handing a project to the implementation team. '
+    + 'You receive a brief, the chosen visual direction, and a competitor research note. '
+    + (app
+      ? 'You produce the app screen structure and the design tokens. '
+      : 'You produce the page structure and the design tokens. ')
+    + 'Answer with exactly one JSON object and nothing else:\n'
+    + '{"sections":[{"name":"<section or screen name>","layout":"<how it is composed>","notes":"<what matters>"}],'
+    + '"assets":[{"id":"<asset id>","section":"<exact section name>"}],'
+    + '"tokens":{"colors":{"background":"<value>","surface":"<value>","text":"<value>","accent":"<value>"},'
+    + '"typography":{"family":"<stack>","scale":"<values>"},"spacing":"<values>","radius":"<values>"}}\n'
+    + 'Rules:\n'
+    + (app
+      ? '- Three to eight screens, in the order the user meets them (onboarding, home, and the key flows).\n'
+      : '- Four to eight sections, in the order they appear on the page.\n')
+    + '- "layout" describes the grid and composition, not the copy.\n'
+    + '- Map every approved asset to exactly one section, using the exact section name.\n'
+    + '- Tokens must be concrete, CSS-ready values derived from the direction.\n'
+    + '- Never name a real brand, logo, or living person.'
+}
 
 /** A section name that appears in the asset purpose or destination, or null. */
 function sectionOf(asset, sections) {
@@ -39,6 +46,7 @@ function sectionOf(asset, sections) {
 
 /** Compose the Markdown brief from the state and the derived structure. */
 function briefOf({ project, direction, research, sections, tokens, assets }) {
+  const app = project.type === 'app'
   const lines = [
     `# ${project.title}`,
     '',
@@ -50,7 +58,7 @@ function briefOf({ project, direction, research, sections, tokens, assets }) {
       ? '(none recorded)'
       : `**${direction.title}** — ${direction.rationale}`,
     '',
-    '## Page structure',
+    app ? '## Screen structure' : '## Page structure',
   ]
   if (sections.length === 0) {
     lines.push('_The structure could not be derived; follow the chosen direction._')
@@ -76,11 +84,21 @@ function briefOf({ project, direction, research, sections, tokens, assets }) {
   lines.push(
     '',
     '## Build instructions',
-    '- Implement the page section by section, in the order above.',
-    '- Use `tokens.json` for colours, typography, spacing, and radii; do not invent new values.',
-    '- Use `assets.json` to place the media: every path is workspace-relative.',
-    '- Keep the structure of the chosen direction; adapt the details to the project stack.',
-    '- Report which sections are done and what remains.',
+    ...(app
+      ? [
+        '- Implement the screens and the navigation in the order above.',
+        '- Use `tokens.json` for colours, typography, spacing, and radii; do not invent new values.',
+        '- Use `assets.json` to place the media: every path is workspace-relative.',
+        '- Keep the structure of the chosen direction; adapt the details to the project stack.',
+        '- Report which screens are done and what remains.',
+      ]
+      : [
+        '- Implement the page section by section, in the order above.',
+        '- Use `tokens.json` for colours, typography, spacing, and radii; do not invent new values.',
+        '- Use `assets.json` to place the media: every path is workspace-relative.',
+        '- Keep the structure of the chosen direction; adapt the details to the project stack.',
+        '- Report which sections are done and what remains.',
+      ]),
     '',
   )
   return lines.join('\n')
@@ -109,10 +127,12 @@ export async function writeHandoff({
   const assigned = new Map()
   try {
     const answer = await complete({
-      system: SYSTEM,
+      system: systemFor(project.type),
       user: [
         'Design brief:',
         project.brief,
+        '',
+        `Project type: ${project.type === 'app' ? 'mobile app' : 'website'}`,
         '',
         'Chosen direction:',
         direction === null || direction === undefined

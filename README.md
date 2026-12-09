@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A design assistant inside DeepSeek Harness.</b><br>
-  Media tools that plan their own prompts, an approval library, and a guided website workflow — from competitor research to a build brief.
+  Media tools that plan their own prompts, an approval library, and a guided website and app workflow — from competitor research to a build brief.
 </p>
 
 <p align="center">
@@ -44,13 +44,13 @@ Nothing is generated before the user accepts the workflow, and nothing is saved 
 - **The preview opens the file** with the operating system's default application — the photo viewer for images, the media player for audio and video — through a validated loopback route, so the library never has to embed its own player.
 - The title and description are assigned at creation by the configured model, so the library starts with usable properties.
 
-### The design workflow (website, v1)
+### The design workflow (website and app, v1)
 
 ```
 propose → research → directions → choose → media plan → confirm → production → handoff
 ```
 
-- **Propose** — creates the project and shows a card with the phases and the expected number of assets. Nothing runs before the user accepts.
+- **Propose** — creates the project and shows a card with the phases and the expected number of assets. Nothing runs before the user accepts. Pass `type: "app"` for a mobile app and the recipe switches to portrait screen directions and a screen-structure brief; the default is `type: "website"`.
 - **Research** — searches the market, reads up to four competitor pages, extracts their structure (title, headings, navigation, calls to action), and writes `research.md` with the sources. Without a web provider or results, the phase is skipped with the real reason.
 - **Directions** — three distinct directions, each rendered once at **1K, 16:9** as a **wireframe** (no readable copy, prices, plan names, or logos) in `directions/`. The user chooses one on the card.
 - **Media plan** — at most **8** assets derived from the chosen direction, with kind, purpose, destination, and a draft prompt. The user reviews and confirms.
@@ -156,6 +156,9 @@ Narrate this 20-second product intro in Italian, calm and clear.
 We want to redesign the public website. Propose a design workflow, start from the public pages.
 ```
 ```
+We are building a coffee subscription app. Propose a design workflow with type "app".
+```
+```
 /project website — the workflow card appears; accept it, then run research, choose a direction,
 confirm the media plan, and approve each asset as it is produced.
 ```
@@ -169,7 +172,7 @@ confirm the media plan, and approve each asset as it is produced.
 
 ## Limitations (v1)
 
-- The design workflow covers **websites/landing pages**; app, PDF/print, brand, and social recipes are on the roadmap.
+- The design workflow covers **websites/landing pages** and **mobile apps** (portrait screen directions, app handoff); PDF/print, brand, and social recipes are on the roadmap.
 - Competitor research is structural (HTML), not visual: screenshots would need a browser the plugin does not drive.
 - Research can take about a minute; the three directions need one image generation each.
 - Approval is per call (a single image in the common case).

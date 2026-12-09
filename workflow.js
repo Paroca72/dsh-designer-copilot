@@ -20,6 +20,9 @@ export const PHASES = ['proposal', 'research', 'directions', 'media', 'handoff',
 /** Asset kinds the production phase understands. */
 export const ASSET_KINDS = ['image', 'video', 'speech']
 
+/** Recipes the workflow understands. */
+export const PROJECT_TYPES = ['website', 'app']
+
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
 const ASSET_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
 const ASSET_STATUSES = ['planned', 'produced', 'approved', 'failed']
@@ -115,7 +118,7 @@ export async function createProject(root, input = {}) {
   const project = {
     version: 1,
     id,
-    type: String(input.type ?? 'website'),
+    type: PROJECT_TYPES.includes(input.type) ? input.type : 'website',
     title,
     brief: String(input.brief ?? '').slice(0, 4000),
     createdAt: nowIso(),
