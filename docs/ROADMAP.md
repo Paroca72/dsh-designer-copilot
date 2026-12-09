@@ -35,11 +35,17 @@ icone/onboarding/store, handoff con `## Screen structure` e istruzioni per
 schermate e navigazione. Test: `node test/host-smoke.mjs` (progetto app, aspect
 9:16, brief per schermate).
 
-### Ricetta PDF/print (implementata)
+### Ricetta PDF/print (implementata e provata dal vivo)
 
 `designer_workflow` con `type: "pdf"`: direzioni A4 portrait 3:4, piano media
 per copertina/illustrazioni, handoff con `## Document structure`, specifiche
 A4/3 mm bleed/CMYK e istruzioni per esportare un PDF stampabile.
+
+Prova dal vivo del 2026-12-09 (catalogo fotografico, 24 pagine): direzioni,
+scelta, piano di 6 asset, approvazione, handoff e documento costruito dal
+`BRIEF.md` — 24 pagine a 216 × 303 mm (A4 + 3 mm di abbondanza per lato),
+immagini approvate dalla libreria. Nota onesta: il PDF è in RGB, la conversione
+CMYK richiede un passo di prestampa esterno (non installato).
 
 ## Ricette successive (backlog)
 
