@@ -95,7 +95,7 @@ The research phase uses DSH's web service. Its two operations differ: `web_fetch
 
 Discovery is only half of it: the pages the browser names are then read through the harness's own fetch, and a result is kept only when it shares a topic word with the query. Search engines answer automated clients with decoy pages — unrelated results and challenge screens — so an unverified hit is dropped rather than handed to the model as a competitor. A phase that finds nothing is skipped with the reason, which is the honest outcome.
 
-In practice this depends on the network you are on. Chrome headless returns real competitor results from DuckDuckGo and Bing when the engines still trust the client; after a few requests they answer with a challenge page or with unrelated results, and the guard then rejects everything. When that happens, the reliable fix is a search provider — a DeepSeek API key (`DEEPSEEK_API_KEY`, the default reference of `deepseek-search-api`) or another provider selected through `web.searchProvider`.
+In practice this depends on the network you are on. Chrome headless returns real competitor results from DuckDuckGo and Bing when the engines still trust the client; after a few requests they answer with a challenge page or with unrelated results, and the guard then rejects everything. When that happens the research phase is skipped with the reason, and the workflow continues to the directions. No credential is required at any point: if the harness happens to have a search provider it is used first, and that is the only setup in which the phase is expected to run reliably.
 
 ## Configuration
 

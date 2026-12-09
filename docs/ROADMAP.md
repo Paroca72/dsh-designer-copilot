@@ -20,13 +20,13 @@ Artefatti in `.designer-copilot/design/<progetto>/`: `workflow.json`,
 Verifica: `node test/host-smoke.mjs` (workflow end-to-end). Prova dal vivo del
 2026-12-09: proposta, tre direzioni, scelta, piano di 4 immagini, produzione con
 `approval: "auto"`, handoff (`BRIEF.md`, `tokens.json`, `assets.json`) — ok.
-Approvazione manuale: la route è verificata dal vivo (HTTP 200, file in
-libreria, temporaneo rimosso); resta da cliccare i pulsanti nell'interfaccia.
-Ricerca: `WEB_PROVIDER_CREDENTIAL_MISSING` senza provider. Il fallback via
-browser headless (`browsersearch.js`) è implementato e gira nel plugin, ma i
-motori rispondono con challenge o risultati civetta a questa rete; con risultati
-pertinenti la fase prosegue, altrimenti salta con il motivo. Serve una
-credenziale per `deepseek-search-api` (o un provider di ricerca in DSH).
+Approvazione manuale: verificata dall'utente nell'interfaccia (i pulsanti
+Approva e Scarta funzionano).
+Ricerca: nessuna credenziale richiesta. Il fallback via browser headless
+(`browsersearch.js`) è implementato e gira nel plugin, ma i motori rispondono
+con challenge o risultati civetta a questa rete; con risultati pertinenti la
+fase prosegue, altrimenti salta con il motivo e il workflow continua. Se il
+harness ha già un provider di ricerca viene usato per primo; non è un requisito.
 
 ### Ricetta app (implementata)
 
