@@ -22,8 +22,11 @@ Verifica: `node test/host-smoke.mjs` (workflow end-to-end). Prova dal vivo del
 `approval: "auto"`, handoff (`BRIEF.md`, `tokens.json`, `assets.json`) — ok.
 Approvazione manuale: la route è verificata dal vivo (HTTP 200, file in
 libreria, temporaneo rimosso); resta da cliccare i pulsanti nell'interfaccia.
-Ricerca: saltata con `WEB_PROVIDER_CREDENTIAL_MISSING`; serve una credenziale
-per `deepseek-search-api` (o un provider di ricerca configurato in DSH).
+Ricerca: `WEB_PROVIDER_CREDENTIAL_MISSING` senza provider. Il fallback via
+browser headless (`browsersearch.js`) è implementato e gira nel plugin, ma i
+motori rispondono con challenge o risultati civetta a questa rete; con risultati
+pertinenti la fase prosegue, altrimenti salta con il motivo. Serve una
+credenziale per `deepseek-search-api` (o un provider di ricerca in DSH).
 
 ### Ricetta app (implementata)
 
@@ -48,9 +51,13 @@ Aggiungibili come dati, senza riscrivere l'impianto.
 ## Funzionalità rimandate
 
 - [ ] **Screenshot dei competitor**: oggi la ricerca è strutturale
-      (HTML/testo); il visivo richiede un browser pilotato.
+      (HTML/testo). Il browser headless del fallback sa già renderizzare una
+      pagina, quindi catturare un'immagine per fonte è ora a portata.
 - [ ] **`music_generate`**: categoria già configurata, tool assente.
 - [ ] **Seed**: salvarlo solo se un modello lo dichiara; serve alla
       riproducibilità, non alla rigenerazione con prompt diverso.
 - [ ] **Approvazione per singolo file**: oggi l'approvazione è per call.
 - [ ] **Ricerca visiva**: confronto affiancato dei mockup proposti.
+- [ ] **Prova dal vivo della ricetta PDF**: app e sito sono state provate, la
+      ricetta PDF solo nello smoke test.
+- [ ] **Screenshot reali del pannello Media** per README e `screenshots.json`.
