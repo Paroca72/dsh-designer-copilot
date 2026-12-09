@@ -17,8 +17,13 @@ produzione un asset alla volta con approvazione → handoff all'agente.
 Artefatti in `.designer-copilot/design/<progetto>/`: `workflow.json`,
 `research.md`, `directions/`, `BRIEF.md`, `tokens.json`, `assets.json`.
 
-Verifica: `node test/host-smoke.mjs` (workflow end-to-end). Da provare dal vivo:
-card in chat, tab Designer, ricerca reale, resa dei mockup.
+Verifica: `node test/host-smoke.mjs` (workflow end-to-end). Prova dal vivo del
+2026-12-09: proposta, tre direzioni, scelta, piano di 4 immagini, produzione con
+`approval: "auto"`, handoff (`BRIEF.md`, `tokens.json`, `assets.json`) — ok.
+Approvazione manuale: la route è verificata dal vivo (HTTP 200, file in
+libreria, temporaneo rimosso); resta da cliccare i pulsanti nell'interfaccia.
+Ricerca: saltata con `WEB_PROVIDER_CREDENTIAL_MISSING`; serve una credenziale
+per `deepseek-search-api` (o un provider di ricerca configurato in DSH).
 
 ## Ricette successive (backlog)
 
