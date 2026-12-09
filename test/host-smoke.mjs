@@ -596,6 +596,50 @@ const appBriefText = await fs.readFile(
 )
 assert.match(appBriefText, /## Screen structure/, 'the app brief speaks of screens')
 assert.match(appBriefText, /Implement the screens and the navigation/)
+
+// The PDF recipe: A4 portrait directions and a document-structure brief.
+const pdfBriefProject = await createProject(wfRoot, {
+  type: 'pdf',
+  title: 'PDF brief',
+  brief: 'A print lookbook for a coffee roastery.',
+})
+let pdfAspect = ''
+await writeDirections({
+  root: wfRoot,
+  projectId: pdfBriefProject.id,
+  directions: [{ id: 'direction-1', title: 'Cover', rationale: '', prompt: 'an A4 cover' }],
+  type: 'pdf',
+  generateImage: async ({ aspectRatio }) => {
+    pdfAspect = aspectRatio
+    return { data: Buffer.from('pdf'), mediaType: 'image/png' }
+  },
+})
+assert.equal(pdfAspect, '3:4', 'pdf directions render A4 portrait')
+const pdfHandoff = await writeHandoff({
+  root: wfRoot,
+  projectId: pdfBriefProject.id,
+  project: {
+    ...pdfBriefProject,
+    mediaPlan: { confirmedAt: '2026-01-01T00:00:00.000Z', assets: handoffProject.mediaPlan.assets },
+  },
+  research: '',
+  direction: { title: 'Editorial', rationale: '', prompt: 'editorial print' },
+  assets: handoffProject.mediaPlan.assets,
+  complete: async () => ({
+    text: JSON.stringify({
+      sections: [{ name: 'Cover', layout: 'full-bleed photograph, masthead top', notes: '3 mm bleed' }],
+      assets: [{ id: 'hero', section: 'Cover' }],
+      tokens: { colors: { background: '#fbf6ef', text: '#2b1d14' } },
+    }),
+  }),
+})
+assert.equal(pdfHandoff.briefPath, 'BRIEF.md')
+const pdfBriefText = await fs.readFile(
+  path.join(wfRoot, '.designer-copilot', 'design', pdfBriefProject.id, 'BRIEF.md'),
+  'utf8',
+)
+assert.match(pdfBriefText, /## Document structure/, 'the pdf brief speaks of pages')
+assert.match(pdfBriefText, /print-ready PDF/)
 let handoffRefused = false
 try {
   await writeHandoff({
@@ -1348,6 +1392,13 @@ const appProposed = await workflow.execute(
 assert.equal(appProposed.ok, true)
 const appProposalProject = await readProject(cwd, appProposed.project)
 assert.equal(appProposalProject.type, 'app', 'the app recipe is recorded on the project')
+const pdfProposed = await workflow.execute(
+  { action: 'propose', brief: 'A print lookbook for the roastery', type: 'pdf' },
+  wfExec,
+)
+assert.equal(pdfProposed.ok, true)
+const pdfProposalProject = await readProject(cwd, pdfProposed.project)
+assert.equal(pdfProposalProject.type, 'pdf', 'the pdf recipe is recorded on the project')
 const wfId = proposed.project
 const wfDir = path.join(cwd, '.designer-copilot', 'design', wfId)
 assert.ok(await fs.stat(path.join(wfDir, 'workflow.json')), 'the proposal creates the project state')

@@ -1650,7 +1650,7 @@ export function apply(ctx, config) {
   const workflowTool = () => {
     const ACTIONS = ['propose', 'start', 'status', 'research', 'directions', 'choose_direction', 'add_directions', 'plan_media', 'confirm_media', 'handoff', 'abandon']
     const proposalSystemOf = (type) => 'You are the lead of a design studio. '
-      + `You receive a brief for ${type === 'app' ? 'a mobile app' : 'a website'}. `
+      + `You receive a brief for ${type === 'app' ? 'a mobile app' : type === 'pdf' ? 'a print document (PDF)' : 'a website'}. `
       + 'You answer with exactly one JSON object and nothing else: '
       + '{"title":"<at most five words>","summary":"<two sentences: the phases and what the user will get>",'
       + '"expectedAssets":<integer 0-8>,"notes":"<one sentence of advice>"} '
@@ -1692,7 +1692,7 @@ export function apply(ctx, config) {
       try {
         const answer = await media.complete({
           system: proposalSystemOf(type),
-          user: `Project type: ${type === 'app' ? 'mobile app' : 'website'}\n\n${brief}`,
+          user: `Project type: ${type === 'app' ? 'mobile app' : type === 'pdf' ? 'print document (PDF)' : 'website'}\n\n${brief}`,
           maxTokens: 400,
           signal,
         })
@@ -1733,9 +1733,9 @@ export function apply(ctx, config) {
     return {
       name: 'designer_workflow',
       description: 'Run the Designer Copilot design workflow for a project. '
-        + 'Use it when the user asks to design a website or a mobile app (not a single image, video, or audio clip): '
+        + 'Use it when the user asks to design a website, a mobile app, or a print document/PDF (not a single image, video, or audio clip): '
         + 'propose the workflow first, start it only after the user accepts, then run one action per phase. '
-        + 'Pass type "app" for a mobile app: directions are portrait screens and the handoff is a screen structure. '
+        + 'Pass type "app" for a mobile app (portrait screens) or "pdf" for a print document (A4 pages). '
         + 'Actions: propose (brief), start, status, research, directions, choose_direction (direction), '
         + 'add_directions (mockups), plan_media, confirm_media (optional assets), handoff, abandon. '
         + 'Call it directly, as its own tool call, not inside run_code: the chat card renders only for a direct call. '
@@ -1760,9 +1760,9 @@ export function apply(ctx, config) {
         },
         type: {
           type: 'string',
-          enum: ['website', 'app'],
-          description: 'The recipe, for action "propose": website (default) or app. '
-            + 'An app renders portrait screen directions and an app handoff.',
+          enum: ['website', 'app', 'pdf'],
+          description: 'The recipe, for action "propose": website (default), app, or pdf (print document). '
+            + 'An app renders portrait screen directions and an app handoff; a pdf renders A4 portrait pages and a document handoff.',
         },
         topic: {
           type: 'string',
@@ -1871,7 +1871,7 @@ export function apply(ctx, config) {
         if (action === 'propose') {
           const brief = typeof args?.brief === 'string' ? args.brief.trim() : ''
           if (brief.length === 0) throw new Error('designer_workflow propose needs a non-empty brief')
-          const type = args?.type === 'app' ? 'app' : 'website'
+          const type = args?.type === 'app' ? 'app' : args?.type === 'pdf' ? 'pdf' : 'website'
           const plan = await propose(brief, type, deadline(exec.signal))
           const project = await createProject(root, { type, title: plan.title, brief, proposal: plan })
           return {
@@ -2094,9 +2094,9 @@ export function apply(ctx, config) {
   // prompt: a project-level design request goes through the workflow, a single
   // asset stays on the media tools.
   const WORKFLOW_PLAYBOOK = 'Designer Copilot is installed. '
-    + 'When the user asks to design a website or a mobile app '
+    + 'When the user asks to design a website, a mobile app, or a print document/PDF '
     + '(not a single image, video, or audio clip), call designer_workflow with action "propose" before generating any media. '
-    + 'Pass type "app" for a mobile app. '
+    + 'Pass type "app" for a mobile app or "pdf" for a print document. '
     + 'Call designer_workflow directly, as its own tool call, not inside run_code: the chat card renders only for a direct call. '
     + 'It proposes a workflow with phases; call "start" only after the user accepts. '
     + 'A request for a single asset continues with image_generate, speech_generate, or video_generate directly.'

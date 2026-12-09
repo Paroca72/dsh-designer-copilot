@@ -9,7 +9,7 @@ prima di aggiungere altre ricette.
   handoff); l'agente di sessione è l'esecutore e parla con l'utente.
 - **v1**: una sola ricetta, **sito/landing**, completa end-to-end.
 
-## v1 — Workflow sito/landing e app (implementato)
+## v1 — Workflow sito/landing, app e PDF (implementato)
 
 Brief → ricerca competitor → 2–3 direzioni (mockup) → piano media →
 produzione un asset alla volta con approvazione → handoff all'agente.
@@ -32,12 +32,16 @@ icone/onboarding/store, handoff con `## Screen structure` e istruzioni per
 schermate e navigazione. Test: `node test/host-smoke.mjs` (progetto app, aspect
 9:16, brief per schermate).
 
+### Ricetta PDF/print (implementata)
+
+`designer_workflow` con `type: "pdf"`: direzioni A4 portrait 3:4, piano media
+per copertina/illustrazioni, handoff con `## Document structure`, specifiche
+A4/3 mm bleed/CMYK e istruzioni per esportare un PDF stampabile.
+
 ## Ricette successive (backlog)
 
 Aggiungibili come dati, senza riscrivere l'impianto.
 
-- [ ] **PDF / print**: impaginazione, risoluzione di stampa, handoff per il
-      documento invece che per il codice.
 - [ ] **Brand identity**: logo, palette, tipografia, applicazioni.
 - [ ] **Social campaign**: formati per piattaforma, serie di asset, copy.
 

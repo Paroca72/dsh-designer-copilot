@@ -187,14 +187,16 @@ media plan, guides production, and hands the build brief to the session agent.
 It owns the state; the agent runs the actions and talks to the user.
 
 A short prompt section tells the agent when to use it: a request to design a
-website or a mobile app (v1), not a single image, video, or audio clip, starts
-with `designer_workflow` action `propose`. Single assets keep using the media
-tools directly.
+website, a mobile app, or a print PDF (v1), not a single image, video, or audio
+clip, starts with `designer_workflow` action `propose`. Single assets keep using
+the media tools directly.
 
-`type` is `website` (default) or `app`. An app project renders the three
+`type` is `website` (default), `app`, or `pdf`. An app project renders the three
 directions as portrait 9:16 screens and the handoff writes a `## Screen
 structure` brief with screen and navigation instructions; a website keeps
-landscape 16:9 directions and a `## Page structure` brief.
+landscape 16:9 directions and a `## Page structure` brief; a PDF renders A4
+portrait 3:4 pages and writes a `## Document structure` brief with A4/bleed/CMYK
+print instructions.
 
 ```
 designer_workflow

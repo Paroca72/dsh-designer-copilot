@@ -21,7 +21,7 @@ export const PHASES = ['proposal', 'research', 'directions', 'media', 'handoff',
 export const ASSET_KINDS = ['image', 'video', 'speech']
 
 /** Recipes the workflow understands. */
-export const PROJECT_TYPES = ['website', 'app']
+export const PROJECT_TYPES = ['website', 'app', 'pdf']
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
 const ASSET_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/

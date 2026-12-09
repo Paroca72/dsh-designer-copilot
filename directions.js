@@ -17,11 +17,14 @@ import { projectDirOf } from './workflow.js'
 
 function systemFor(type) {
   const app = type === 'app'
+  const pdf = type === 'pdf'
   return 'You are the art director of a design studio. '
     + 'You receive a design brief and a competitor research note. '
     + (app
       ? 'You propose three distinct visual directions for a mobile app. '
-      : 'You propose three distinct visual directions for the page. ')
+      : pdf
+        ? 'You propose three distinct visual directions for a print document (PDF). '
+        : 'You propose three distinct visual directions for the page. ')
     + 'Answer with exactly one JSON object and nothing else:\n'
     + '{"directions":[{"title":"<at most five words>","rationale":"<one sentence>","prompt":"<the image prompt>"}]}\n'
     + 'Rules:\n'
@@ -29,8 +32,11 @@ function systemFor(type) {
       ? '- Each "prompt" describes a mobile app UI mockup for an image model: one key screen '
         + '(onboarding, home, or a signature flow), navigation, layout, hierarchy, palette, '
         + 'typography feel, imagery style, and a portrait phone viewport. '
-      : '- Each "prompt" describes a website landing page UI mockup for an image model: '
-        + 'layout, hierarchy, section order, palette, typography feel, imagery style, and the viewport. ')
+      : pdf
+        ? '- Each "prompt" describes an A4 portrait print layout mockup for an image model: '
+          + 'page grid, hierarchy, typography, imagery, margins, and page order. '
+        : '- Each "prompt" describes a website landing page UI mockup for an image model: '
+          + 'layout, hierarchy, section order, palette, typography feel, imagery style, and the viewport. ')
     + '- The mockup is a WIREFRAME proposal, not a finished page: never put readable marketing copy, '
     + 'prices, plan names, logos, or invented brand names in it. Describe neutral placeholder blocks '
     + 'and shapes instead, and never spell the product name inside the image.\n'
@@ -54,7 +60,7 @@ export async function planDirections({ complete, brief, research, count = 3, typ
     'Design brief:',
     String(brief ?? '').trim().slice(0, 1200),
     '',
-    `Project type: ${type === 'app' ? 'mobile app' : 'website'}`,
+    `Project type: ${type === 'app' ? 'mobile app' : type === 'pdf' ? 'print document (PDF)' : 'website'}`,
     '',
     'Competitor research note:',
     String(research ?? '').trim().slice(0, 4000) || '(no research available)',
@@ -94,7 +100,7 @@ export async function writeDirections({ root, projectId, directions, generateIma
   for (const direction of directions) {
     const image = await generateImage({
       prompt: direction.prompt,
-      aspectRatio: type === 'app' ? '9:16' : '16:9',
+      aspectRatio: type === 'app' ? '9:16' : type === 'pdf' ? '3:4' : '16:9',
       resolution: '1K',
     }, signal)
     const extension = EXTENSIONS[image?.mediaType] ?? 'png'

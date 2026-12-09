@@ -16,12 +16,16 @@ const KINDS = ['image', 'video', 'speech']
 
 function systemFor(type) {
   const app = type === 'app'
+  const pdf = type === 'pdf'
   return 'You are the media planner of a design studio. '
     + 'You receive a design brief, the chosen visual direction, and a competitor research note. '
     + (app
       ? 'You list the media assets the mobile app needs so the design can be built: app icon, '
         + 'onboarding illustrations, store screenshots, empty states, and similar. '
-      : 'You list the media assets the page needs so the design can be built. ')
+      : pdf
+        ? 'You list the media assets the print document needs: cover image, section illustrations, '
+          + 'charts, and similar, at print resolution. '
+        : 'You list the media assets the page needs so the design can be built. ')
     + 'Answer with exactly one JSON object and nothing else:\n'
     + '{"assets":[{"kind":"image|video|speech","purpose":"<what it is for>",'
     + '"destination":"<where and how it is used>","prompt":"<a draft generation prompt>"}]}\n'
@@ -29,7 +33,9 @@ function systemFor(type) {
     + '- At most 8 assets. Prefer fewer, well-chosen ones over a long list.\n'
     + (app
       ? '- "purpose" names the app screen or role (app icon, onboarding, home, empty state, store screenshot, ...).\n'
-      : '- "purpose" names the page section or role (hero, section background, product shot, avatar, ambience, narration).\n')
+      : pdf
+        ? '- "purpose" names the document page or role (cover, chapter opener, inline illustration, chart, ...).\n'
+        : '- "purpose" names the page section or role (hero, section background, product shot, avatar, ambience, narration).\n')
     + '- "destination" says how it is displayed (full-bleed 16:9 hero, square card at 640px, 8-second muted loop, 20-second voice-over).\n'
     + '- For images, avoid asking the model to render text or logos.\n'
     + '- For video, say whether it is muted and how long it is.\n'
@@ -70,7 +76,7 @@ export async function planMediaAssets({
     'Design brief:',
     String(brief ?? '').trim().slice(0, 1200),
     '',
-    `Project type: ${type === 'app' ? 'mobile app' : 'website'}`,
+    `Project type: ${type === 'app' ? 'mobile app' : type === 'pdf' ? 'print document (PDF)' : 'website'}`,
     '',
     'Chosen direction:',
     direction === null || direction === undefined

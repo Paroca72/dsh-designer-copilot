@@ -15,11 +15,14 @@ import { handoffReady, projectDirOf } from './workflow.js'
 
 function systemFor(type) {
   const app = type === 'app'
+  const pdf = type === 'pdf'
   return 'You are the design lead handing a project to the implementation team. '
     + 'You receive a brief, the chosen visual direction, and a competitor research note. '
     + (app
       ? 'You produce the app screen structure and the design tokens. '
-      : 'You produce the page structure and the design tokens. ')
+      : pdf
+        ? 'You produce the document page structure and the design tokens. '
+        : 'You produce the page structure and the design tokens. ')
     + 'Answer with exactly one JSON object and nothing else:\n'
     + '{"sections":[{"name":"<section or screen name>","layout":"<how it is composed>","notes":"<what matters>"}],'
     + '"assets":[{"id":"<asset id>","section":"<exact section name>"}],'
@@ -28,7 +31,9 @@ function systemFor(type) {
     + 'Rules:\n'
     + (app
       ? '- Three to eight screens, in the order the user meets them (onboarding, home, and the key flows).\n'
-      : '- Four to eight sections, in the order they appear on the page.\n')
+      : pdf
+        ? '- Four to eight pages, in the order they appear; A4 portrait, 3 mm bleed, CMYK-ready values.\n'
+        : '- Four to eight sections, in the order they appear on the page.\n')
     + '- "layout" describes the grid and composition, not the copy.\n'
     + '- Map every approved asset to exactly one section, using the exact section name.\n'
     + '- Tokens must be concrete, CSS-ready values derived from the direction.\n'
@@ -47,6 +52,7 @@ function sectionOf(asset, sections) {
 /** Compose the Markdown brief from the state and the derived structure. */
 function briefOf({ project, direction, research, sections, tokens, assets }) {
   const app = project.type === 'app'
+  const pdf = project.type === 'pdf'
   const lines = [
     `# ${project.title}`,
     '',
@@ -58,7 +64,7 @@ function briefOf({ project, direction, research, sections, tokens, assets }) {
       ? '(none recorded)'
       : `**${direction.title}** — ${direction.rationale}`,
     '',
-    app ? '## Screen structure' : '## Page structure',
+    app ? '## Screen structure' : pdf ? '## Document structure' : '## Page structure',
   ]
   if (sections.length === 0) {
     lines.push('_The structure could not be derived; follow the chosen direction._')
@@ -92,13 +98,20 @@ function briefOf({ project, direction, research, sections, tokens, assets }) {
         '- Keep the structure of the chosen direction; adapt the details to the project stack.',
         '- Report which screens are done and what remains.',
       ]
-      : [
-        '- Implement the page section by section, in the order above.',
-        '- Use `tokens.json` for colours, typography, spacing, and radii; do not invent new values.',
-        '- Use `assets.json` to place the media: every path is workspace-relative.',
-        '- Keep the structure of the chosen direction; adapt the details to the project stack.',
-        '- Report which sections are done and what remains.',
-      ]),
+      : pdf
+        ? [
+          '- Implement the document page by page, in the order above.',
+          '- A4 portrait with 3 mm bleed; use the CMYK-ready values in `tokens.json`; do not invent new ones.',
+          '- Use `assets.json` to place the media: every path is workspace-relative.',
+          '- Export a print-ready PDF and report which pages are done and what remains.',
+        ]
+        : [
+          '- Implement the page section by section, in the order above.',
+          '- Use `tokens.json` for colours, typography, spacing, and radii; do not invent new values.',
+          '- Use `assets.json` to place the media: every path is workspace-relative.',
+          '- Keep the structure of the chosen direction; adapt the details to the project stack.',
+          '- Report which sections are done and what remains.',
+        ]),
     '',
   )
   return lines.join('\n')
@@ -132,7 +145,7 @@ export async function writeHandoff({
         'Design brief:',
         project.brief,
         '',
-        `Project type: ${project.type === 'app' ? 'mobile app' : 'website'}`,
+        `Project type: ${project.type === 'app' ? 'mobile app' : project.type === 'pdf' ? 'print document (PDF)' : 'website'}`,
         '',
         'Chosen direction:',
         direction === null || direction === undefined
