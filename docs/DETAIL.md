@@ -173,7 +173,11 @@ is validated against the workspace library root. `POST /designer-copilot/library
 opens one validated library file with the OS default application. `GET /designer-copilot/pending`
 lists the unapproved calls of one Session (used by the Media panel section and
 the header badge), and `/designer-copilot/media` serves their bytes until the
-call is approved or discarded.
+call is approved or discarded. `POST /designer-copilot/media/approve` and
+`/discard` accept one `callId`, or act on every pending call of the Session when
+it is omitted (the bulk buttons). The media tools accept `approval: "auto"`: when
+the user asked to skip approval, the call is saved at once and the card renders
+the saved file through `/designer-copilot/library/file`.
 
 ## Design assistant workflow
 

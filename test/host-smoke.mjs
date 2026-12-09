@@ -172,6 +172,7 @@ const llmCalls = []
 let configEdit = null
 const handlers = new Map()
 const session = { id: 'session_smoke' }
+const bulkSession = { id: 'session_bulk' }
 const workspace = {
   id: 'ws_smoke',
   path: cwd,
@@ -332,8 +333,12 @@ const ctx = {
     if (service === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'openrouter', model: 'mock/llm' }) }
     if (service === 'agents') {
       return {
-        get: (id) => (id === session.id ? { session } : undefined),
-        list: () => [{ session }],
+        get: (id) => {
+          if (id === session.id) return { session }
+          if (id === bulkSession.id) return { session: bulkSession }
+          return undefined
+        },
+        list: () => [{ session }, { session: bulkSession }],
       }
     }
     if (service === 'web') {
@@ -872,6 +877,73 @@ assert.equal(speechMeta.transport, '/audio/speech')
 assert.equal(speechMeta.prompt, 'ENRICHED SPEECH: Ciao dal designer, questa e una prova.')
 assert.equal(speechMeta.brief, 'Ciao dal designer, questa e una prova.')
 assert.equal(speechMeta.plan.settings.voice, 'george')
+
+// approval: "auto" saves straight into the library: no pending item is left.
+const autoValue = await speech.execute(
+  { text: 'Salvata senza approvazione.', approval: 'auto' },
+  { callId: 'call_auto', agent: session, signal: new AbortController().signal },
+)
+assert.equal(autoValue.approved, true, 'the auto call reports the approval')
+assert.ok(Array.isArray(autoValue.libraryPaths) && autoValue.libraryPaths.length === 1)
+assert.ok(await fs.stat(path.join(cwd, autoValue.libraryPaths[0])), 'the auto-approved file is in the gallery')
+const pendingAfterAuto = await (await pendingRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/pending?session=session_smoke',
+))).json()
+assert.equal(
+  pendingAfterAuto.items.some((item) => item.callId === 'call_auto'),
+  false,
+  'an auto-approved call is not pending',
+)
+
+// Approve all and Discard all act on every pending call of one Session.
+await speech.execute(
+  { text: 'Bulk uno.' },
+  { callId: 'call_bulk_1', agent: bulkSession, signal: new AbortController().signal },
+)
+await speech.execute(
+  { text: 'Bulk due.' },
+  { callId: 'call_bulk_2', agent: bulkSession, signal: new AbortController().signal },
+)
+const bulkApprove = await approveRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/media/approve',
+  {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ session: 'session_bulk' }),
+  },
+))
+assert.equal(bulkApprove.status, 200)
+const bulkApproveBody = await bulkApprove.json()
+assert.equal(bulkApproveBody.ok, true)
+assert.equal(bulkApproveBody.approved, 2, 'every pending call of the Session is approved')
+const bulkPending = await (await pendingRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/pending?session=session_bulk',
+))).json()
+assert.equal(bulkPending.items.length, 0)
+
+await speech.execute(
+  { text: 'Drop uno.' },
+  { callId: 'call_drop_1', agent: bulkSession, signal: new AbortController().signal },
+)
+await speech.execute(
+  { text: 'Drop due.' },
+  { callId: 'call_drop_2', agent: bulkSession, signal: new AbortController().signal },
+)
+const bulkDiscard = await discardRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/media/discard',
+  {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ session: 'session_bulk' }),
+  },
+))
+assert.equal(bulkDiscard.status, 200)
+const bulkDiscardBody = await bulkDiscard.json()
+assert.equal(bulkDiscardBody.discarded, 2, 'every pending call of the Session is discarded')
+const dropPending = await (await pendingRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/pending?session=session_bulk',
+))).json()
+assert.equal(dropPending.items.length, 0)
 
 // Video: submit, poll, download, store — with the capability check in front.
 const videoValue = await video.execute(

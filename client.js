@@ -134,7 +134,10 @@ window.__ModuleLoader__.load({
 .dc-lib-prompt { resize: vertical; min-height: 64px; max-height: 160px; }
 .dc-pending { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px;
   border: 1px dashed var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); }
-.dc-pending-head { display: flex; align-items: center; justify-content: space-between; }
+.dc-pending-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dc-pending-head-actions { display: flex; align-items: center; gap: 6px; }
+.dc-pending-confirm { display: flex; align-items: center; gap: 8px; padding: 6px 0;
+  font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .dc-pending-title { font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
   text-transform: uppercase; color: var(--dsw-alias-label-secondary); }
 .dc-pending-list { display: flex; flex-direction: column; gap: 8px; }
@@ -150,6 +153,9 @@ window.__ModuleLoader__.load({
 .dc-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px;
   padding: 0 4px; border-radius: 999px; background: var(--dsw-alias-state-error-primary); color: white;
   font-size: 10px; line-height: 1; }
+.dc-card-media { width: 100%; border-radius: 8px; display: block; }
+audio.dc-card-media { height: 36px; }
+video.dc-card-media { max-height: 360px; }
 .dc-wf { display: flex; flex-direction: column; gap: 10px; }
 .dc-wf-card { max-height: 460px; overflow-y: auto; }
 .dc-wf-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
@@ -296,6 +302,9 @@ window.__ModuleLoader__.load({
         designerPhase_abandoned: 'Abandoned',
         libraryEdit: 'Edit',
         libraryOpen: 'Open',
+        libraryApproveAll: 'Approve all',
+        libraryDiscardAll: 'Discard all',
+        libraryDiscardAllConfirm: 'Discard every pending item?',
         librarySave: 'Save',
         libraryCancel: 'Cancel',
         libraryDelete: 'Delete',
@@ -415,6 +424,9 @@ window.__ModuleLoader__.load({
         designerPhase_abandoned: 'Abbandonato',
         libraryEdit: 'Modifica',
         libraryOpen: 'Apri',
+        libraryApproveAll: 'Approva tutti',
+        libraryDiscardAll: 'Scarta tutti',
+        libraryDiscardAllConfirm: 'Scartare tutti gli elementi in attesa?',
         librarySave: 'Salva',
         libraryCancel: 'Annulla',
         libraryDelete: 'Elimina',
@@ -506,7 +518,10 @@ window.__ModuleLoader__.load({
       const response = await fetch(`/designer-copilot/media/${kind}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ session: sessionId, callId }),
+        body: JSON.stringify({
+          session: sessionId,
+          ...(callId === null || callId === undefined || callId === '' ? {} : { callId }),
+        }),
       })
       const body = await response.json().catch(() => null)
       if (!response.ok || body?.ok !== true) {
@@ -592,7 +607,7 @@ window.__ModuleLoader__.load({
       }
 
       if (media.kind === 'expired') {
-        return h(ExpiredNote, { media, callId, translate: t })
+        return h(ExpiredNote, { media, callId, sessionId, translate: t })
       }
 
       if (images.length === 0) {
@@ -754,7 +769,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'dc-error' }, failure))
       }
       if (media.kind === 'expired') {
-        return h(ExpiredNote, { media, callId, translate: t })
+        return h(ExpiredNote, { media, callId, sessionId, translate: t })
       }
       if (file === null) {
         return h('div', { className: 'dc-card', 'data-dc-phase': 'result', 'data-dc-call': callId },
@@ -1618,6 +1633,7 @@ window.__ModuleLoader__.load({
       useEffect(() => { void load() }, [load])
 
       const [pending, setPending] = useState([])
+      const [confirmDiscardAll, setConfirmDiscardAll] = useState(false)
       const loadPending = useCallback(async () => {
         if (session.length === 0) {
           setPending([])
@@ -1646,6 +1662,19 @@ window.__ModuleLoader__.load({
           await loadPending()
         } catch (error) {
           setStatus({ kind: 'error', message: String(error && error.message ? error.message : error) })
+        }
+      }, [load, loadPending, session])
+
+      const pendingAll = useCallback(async (kind) => {
+        setStatus({ kind: 'saving', message: '' })
+        try {
+          await mediaAction(session, null, kind)
+          setStatus({ kind: 'ready', message: '' })
+          await load()
+          await loadPending()
+        } catch (error) {
+          setStatus({ kind: 'error', message: String(error && error.message ? error.message : error) })
+          await loadPending()
         }
       }, [load, loadPending, session])
 
@@ -1930,7 +1959,35 @@ window.__ModuleLoader__.load({
         pendingTiles.length > 0 && h('div', { key: 'pending', className: 'dc-pending' },
           h('div', { className: 'dc-pending-head' },
             h('span', { className: 'dc-pending-title' }, t('libraryPending')),
-            h('span', { className: 'dc-note' }, String(pendingTiles.length))),
+            h('div', { className: 'dc-pending-head-actions' },
+              h('span', { className: 'dc-note' }, String(pendingTiles.length)),
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                disabled: busy,
+                onClick: () => { void pendingAll('approve') },
+              }, t('libraryApproveAll')),
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                disabled: busy,
+                onClick: () => setConfirmDiscardAll(true),
+              }, t('libraryDiscardAll')))),
+          confirmDiscardAll && h('div', { className: 'dc-pending-confirm' },
+            h('span', null, t('libraryDiscardAllConfirm')),
+            h('button', {
+              type: 'button',
+              className: 'dc-btn',
+              'data-primary': true,
+              disabled: busy,
+              onClick: () => { setConfirmDiscardAll(false); void pendingAll('discard') },
+            }, t('libraryDelete')),
+            h('button', {
+              type: 'button',
+              className: 'dc-btn',
+              disabled: busy,
+              onClick: () => setConfirmDiscardAll(false),
+            }, t('libraryCancel'))),
           h('div', { className: 'dc-pending-list' }, pendingTiles)),
         h('div', { key: 'tabs', className: 'dc-tabs', role: 'tablist' },
           [['all', t('libraryAll')], ['Images', 'Images'], ['Audio', 'Audio'], ['Video', 'Video']]
@@ -2138,11 +2195,29 @@ window.__ModuleLoader__.load({
     }
 
     /** The "temporary media is gone" surface shared by every card. */
-    function ExpiredNote({ media, callId, translate: t }) {
+    function ExpiredNote({ media, callId, sessionId, translate: t }) {
+      const fileUrl = (relative) => `/designer-copilot/library/file?session=${encodeURIComponent(sessionId ?? '')}&path=${encodeURIComponent(relative)}`
+      const mediaOf = (relative) => {
+        const lower = relative.toLowerCase()
+        const src = fileUrl(relative)
+        if (/\.(png|jpe?g|webp|gif|avif)$/.test(lower)) {
+          return h('img', { key: relative, className: 'dc-card-media', src, alt: relative })
+        }
+        if (/\.(mp4|webm|mov)$/.test(lower)) {
+          return h('video', { key: relative, className: 'dc-card-media', controls: true, src })
+        }
+        if (/\.(mp3|wav|ogg|opus|m4a)$/.test(lower)) {
+          return h('audio', { key: relative, className: 'dc-card-media', controls: true, src })
+        }
+        return null
+      }
       return h('div', { className: 'dc-card', 'data-dc-phase': 'expired', 'data-dc-call': callId },
-        h('div', { className: 'dc-head' }, h('span', { className: 'dc-title' }, t('expired'))),
+        h('div', { className: 'dc-head' },
+          h('span', { className: 'dc-title' }, media.approved.length > 0 ? t('saved') : t('expired'))),
         media.approved.length > 0
-          ? h('div', { className: 'dc-ok' }, `${t('savedPaths')}: ${media.approved.join(', ')}`)
+          ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+              h('div', { className: 'dc-ok' }, `${t('savedPaths')}: ${media.approved.join(', ')}`),
+              media.approved.map(mediaOf))
           : h('div', { className: 'dc-note' }, t('expiredNote')),
         h('div', { className: 'dc-note' }, callId))
     }
@@ -2208,7 +2283,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'dc-error' }, failure))
       }
       if (media.kind === 'expired') {
-        return h(ExpiredNote, { media, callId, translate: t })
+        return h(ExpiredNote, { media, callId, sessionId, translate: t })
       }
       if (file === null) {
         return h('div', { className: 'dc-card', 'data-dc-phase': 'result', 'data-dc-call': callId },

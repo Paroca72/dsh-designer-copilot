@@ -957,7 +957,8 @@ export function apply(ctx, config) {
       + 'Pass `context` so the plugin can size the image for where it will be used; call media_guide '
       + 'when you want to read the configured model\'s own prompting rules. '
       + 'Call this tool directly, not inside run_code, so the approval card renders; the result includes '
-      + 'the temporary path of each file until it is approved or discarded.',
+      + 'the temporary path of each file until it is approved or discarded. '
+      + 'Set approval: "auto" only when the user explicitly says approval is not needed.',
     parameters: {
       prompt: {
         type: 'string',
@@ -987,6 +988,12 @@ export function apply(ctx, config) {
         type: 'string',
         description: 'Override the configured image model for this call only.',
       },
+      approval: {
+        type: 'string',
+        enum: ['required', 'auto'],
+        description: 'Set "auto" only when the user explicitly says approval is not needed '
+          + '("no need to approve", "save them directly"): the media goes straight into the workspace library.',
+      },
       designer_asset: {
         type: 'object',
         description: 'Link this image to a planned asset of the Designer workflow: {project, asset}. '
@@ -1008,6 +1015,9 @@ export function apply(ctx, config) {
           model: { type: 'string' },
           prompt: { type: 'string' },
           planSource: { type: 'string' },
+          approved: { type: 'boolean' },
+          libraryPaths: { type: 'array', items: { type: 'string' } },
+          approvalError: { type: 'string' },
           planReason: { type: 'string' },
           resolution: { type: 'string' },
           aspectRatio: { type: 'string' },
@@ -1038,7 +1048,9 @@ export function apply(ctx, config) {
           + `${value.resolution ? ` at ${value.resolution}` : ''}${value.aspectRatio ? ` ${value.aspectRatio}` : ''}.`
           + ' Awaiting user approval in the chat; approved images are saved in the workspace gallery.'
           + ' Unapproved media is temporary and expires.'
-          + `${typeof value.files[0]?.path === 'string' ? ` Temporary file: ${value.files[0].path}.` : ''}`,
+          + `${typeof value.files[0]?.path === 'string' ? ` Temporary file: ${value.files[0].path}.` : ''}`
+          + (value.approved === true ? ` Saved directly to the library: ${(value.libraryPaths ?? []).join(', ')}.` : '')
+          + (typeof value.approvalError === 'string' ? ` Auto-approval failed: ${value.approvalError}` : ''),
       }],
     },
     async execute(args, exec) {
@@ -1109,6 +1121,7 @@ export function apply(ctx, config) {
         designerAsset,
         createdAt: Date.now(),
       }, files)
+      const auto = await autoSaveIfAsked(args, callId, exec)
       return {
         callId,
         transport,
@@ -1128,6 +1141,8 @@ export function apply(ctx, config) {
           ...(file.height === null ? {} : { height: file.height }),
         })),
         ...(typeof costUsd === 'number' ? { costUsd } : {}),
+        ...(auto?.kind === 'success' ? { approved: true, libraryPaths: auto.paths ?? [] } : {}),
+        ...(auto !== null && auto.kind !== 'success' ? { approvalError: auto.text } : {}),
       }
     },
   })
@@ -1144,7 +1159,8 @@ export function apply(ctx, config) {
       + 'Pass `context` so the plugin can pick the voice, pace, and container for where the clip will be used; '
       + 'call media_guide when you want to read the configured model\'s own rules. '
       + 'Call this tool directly, not inside run_code, so the approval card renders; the result includes '
-      + 'the temporary path of the file until it is approved or discarded.',
+      + 'the temporary path of the file until it is approved or discarded. '
+      + 'Set approval: "auto" only when the user explicitly says approval is not needed.',
     parameters: {
       text: {
         type: 'string',
@@ -1168,6 +1184,12 @@ export function apply(ctx, config) {
       format: {
         type: 'string',
         description: 'Audio container: mp3, wav, pcm, opus. Defaults to mp3.',
+      },
+      approval: {
+        type: 'string',
+        enum: ['required', 'auto'],
+        description: 'Set "auto" only when the user explicitly says approval is not needed '
+          + '("no need to approve", "save them directly"): the media goes straight into the workspace library.',
       },
       designer_asset: {
         type: 'object',
@@ -1193,6 +1215,9 @@ export function apply(ctx, config) {
           path: { type: 'string' },
           prompt: { type: 'string' },
           planSource: { type: 'string' },
+          approved: { type: 'boolean' },
+          libraryPaths: { type: 'array', items: { type: 'string' } },
+          approvalError: { type: 'string' },
           planReason: { type: 'string' },
         },
       },
@@ -1200,7 +1225,9 @@ export function apply(ctx, config) {
         type: 'text',
         text: `Generated ${value.mediaType} speech with ${value.model}. Awaiting user approval in the chat; `
           + 'unapproved audio is temporary and expires.'
-          + `${typeof value.path === 'string' ? ` Temporary file: ${value.path}.` : ''}`,
+          + `${typeof value.path === 'string' ? ` Temporary file: ${value.path}.` : ''}`
+          + (value.approved === true ? ` Saved directly to the library: ${(value.libraryPaths ?? []).join(', ')}.` : '')
+          + (typeof value.approvalError === 'string' ? ` Auto-approval failed: ${value.approvalError}` : ''),
       }],
     },
     async execute(args, exec) {
@@ -1282,6 +1309,7 @@ export function apply(ctx, config) {
         description: properties.description,
       }])
       const file = stored.files[0]
+      const auto = await autoSaveIfAsked(args, callId, exec)
       return {
         callId,
         model: speechModel,
@@ -1293,6 +1321,8 @@ export function apply(ctx, config) {
         prompt: spoken,
         planSource: plan.source,
         planReason: plan.reason,
+        ...(auto?.kind === 'success' ? { approved: true, libraryPaths: auto.paths ?? [] } : {}),
+        ...(auto !== null && auto.kind !== 'success' ? { approvalError: auto.text } : {}),
       }
     },
   })
@@ -1309,7 +1339,8 @@ export function apply(ctx, config) {
       + 'Pass `context` so the plugin can size the clip for where it will be used; call media_guide when you '
       + 'want to read the configured model\'s own rules (supported durations, resolutions, aspect ratios, audio, frames). '
       + 'Call this tool directly, not inside run_code, so the approval card renders; the result includes '
-      + 'the temporary path of the clip until it is approved or discarded.',
+      + 'the temporary path of the clip until it is approved or discarded. '
+      + 'Set approval: "auto" only when the user explicitly says approval is not needed.',
     timeoutMs: 900000,
     parameters: {
       prompt: {
@@ -1347,6 +1378,12 @@ export function apply(ctx, config) {
         type: 'string',
         description: 'An image URL anchoring the last frame, when the model accepts one.',
       },
+      approval: {
+        type: 'string',
+        enum: ['required', 'auto'],
+        description: 'Set "auto" only when the user explicitly says approval is not needed '
+          + '("no need to approve", "save them directly"): the media goes straight into the workspace library.',
+      },
       designer_asset: {
         type: 'object',
         description: 'Link this clip to a planned asset of the Designer workflow: {project, asset}.',
@@ -1372,6 +1409,9 @@ export function apply(ctx, config) {
           seconds: { type: 'number' },
           prompt: { type: 'string' },
           planSource: { type: 'string' },
+          approved: { type: 'boolean' },
+          libraryPaths: { type: 'array', items: { type: 'string' } },
+          approvalError: { type: 'string' },
           planReason: { type: 'string' },
           duration: { type: 'number' },
           resolution: { type: 'string' },
@@ -1382,7 +1422,9 @@ export function apply(ctx, config) {
         type: 'text',
         text: `Generated a ${value.mediaType} clip with ${value.model} in ${Math.round(value.seconds)}s. `
           + 'Awaiting user approval in the chat; unapproved video is temporary and expires.'
-          + `${typeof value.path === 'string' ? ` Temporary file: ${value.path}.` : ''}`,
+          + `${typeof value.path === 'string' ? ` Temporary file: ${value.path}.` : ''}`
+          + (value.approved === true ? ` Saved directly to the library: ${(value.libraryPaths ?? []).join(', ')}.` : '')
+          + (typeof value.approvalError === 'string' ? ` Auto-approval failed: ${value.approvalError}` : ''),
       }],
     },
     async execute(args, exec) {
@@ -1472,6 +1514,7 @@ export function apply(ctx, config) {
         description: properties.description,
       }])
       const file = stored.files[0]
+      const auto = await autoSaveIfAsked(args, callId, exec)
       return {
         callId,
         model: videoModel,
@@ -1487,6 +1530,8 @@ export function apply(ctx, config) {
         ...(typeof duration === 'number' ? { duration } : {}),
         ...(typeof plan.settings.resolution === 'string' ? { resolution: plan.settings.resolution } : {}),
         ...(typeof plan.settings.aspectRatio === 'string' ? { aspectRatio: plan.settings.aspectRatio } : {}),
+        ...(auto?.kind === 'success' ? { approved: true, libraryPaths: auto.paths ?? [] } : {}),
+        ...(auto !== null && auto.kind !== 'success' ? { approvalError: auto.text } : {}),
       }
     },
   })
@@ -2047,6 +2092,9 @@ export function apply(ctx, config) {
     + 'write media files yourself. Call the tool directly as its own tool call, not inside run_code, so the approval '
     + 'card renders. The result includes the temporary path: the file is usable immediately (play it, transcribe it, '
     + 'embed it); approval only decides whether it stays in the workspace library. '
+    + 'If the user explicitly says approval is not needed (for example "no need to approve", "save them directly", '
+    + '"non c\'è bisogno di approvazione"), pass approval: "auto" on every media call: the file goes straight into '
+    + 'the workspace library. '
     + 'Fall back to a local method only if the user explicitly asks for an offline/local file or another provider, '
     + 'or if the tool reports that no model is configured; say that you did.'
   ctx.inject(['systemPrompt'], (scoped) => {
@@ -2174,7 +2222,20 @@ export function apply(ctx, config) {
       return {
         kind: 'success',
         text: `Saved ${written.length === 1 ? 'file' : `${written.length} files`} to ${written.join(', ')}`,
+        paths: written,
       }
+  }
+  /** When the caller passed approval: "auto", save straight into the library. */
+  const autoSaveIfAsked = async (args, callId, exec) => {
+    if (args?.approval !== 'auto') return null
+    if (exec.agent === undefined || exec.agent === null) {
+      return { kind: 'error', text: 'No Session: the media stays pending.' }
+    }
+    try {
+      return await saveCommand({ rawInput: callId, agent: exec.agent, signal: exec.signal })
+    } catch (error) {
+      return { kind: 'error', text: String(error && error.message ? error.message : error) }
+    }
   }
   ctx.effect(() => ctx.commands.register({
     name: 'designer-save',
@@ -2490,17 +2551,44 @@ export function apply(ctx, config) {
       }
       const sessionId = typeof body?.session === 'string' ? body.session : ''
       const callId = typeof body?.callId === 'string' ? body.callId.trim() : ''
-      if (sessionId.length === 0 || callId.length === 0) {
-        return reply({ error: 'session and callId are required' }, 400)
-      }
+      if (sessionId.length === 0) return reply({ error: 'session is required' }, 400)
       const agent = resolveAgent(sessionId)
       if (agent === undefined || agent === null) return reply({ error: 'unknown session' }, 404)
-      const result = await saveCommand({
-        rawInput: callId,
-        agent,
-        signal: AbortSignal.timeout(120_000),
+      if (callId.length > 0) {
+        const result = await saveCommand({
+          rawInput: callId,
+          agent,
+          signal: AbortSignal.timeout(120_000),
+        })
+        return reply({ ok: result.kind === 'success', ...result }, result.kind === 'success' ? 200 : 409)
+      }
+      // No callId: approve every pending item of this Session in one gesture.
+      const calls = (await listCalls(tempRoot)).filter((meta) => meta.sessionId === sessionId)
+      const failed = []
+      let approved = 0
+      for (const meta of calls) {
+        const result = await saveCommand({
+          rawInput: meta.callId,
+          agent,
+          signal: AbortSignal.timeout(120_000),
+        })
+        if (result.kind === 'success') approved += 1
+        else failed.push({ callId: meta.callId, error: result.text })
+      }
+      if (failed.length > 0) {
+        return reply({
+          ok: false,
+          approved,
+          failed,
+          error: `Approved ${approved}, ${failed.length} failed.`,
+        }, 409)
+      }
+      return reply({
+        ok: true,
+        approved,
+        failed: [],
+        text: approved === 0 ? 'No pending media.' : `Approved ${approved}.`,
       })
-      return reply({ ok: result.kind === 'success', ...result }, result.kind === 'success' ? 200 : 409)
     })
     add('/designer-copilot/media/discard', async (request) => {
       if (request.method !== 'POST') return new Response('method not allowed', { status: 405 })
@@ -2510,10 +2598,20 @@ export function apply(ctx, config) {
       } catch (error) {
         return reply({ error: String(error && error.message ? error.message : error) }, 400)
       }
+      const sessionId = typeof body?.session === 'string' ? body.session : ''
       const callId = typeof body?.callId === 'string' ? body.callId.trim() : ''
-      if (callId.length === 0) return reply({ error: 'callId is required' }, 400)
-      const result = await discardCommand({ rawInput: callId })
-      return reply({ ok: result.kind === 'success', ...result }, result.kind === 'success' ? 200 : 404)
+      if (sessionId.length === 0) return reply({ error: 'session is required' }, 400)
+      if (callId.length > 0) {
+        const result = await discardCommand({ rawInput: callId })
+        return reply({ ok: result.kind === 'success', ...result }, result.kind === 'success' ? 200 : 404)
+      }
+      // No callId: discard every pending item of this Session.
+      const calls = (await listCalls(tempRoot)).filter((meta) => meta.sessionId === sessionId)
+      let discarded = 0
+      for (const meta of calls) {
+        if (await removeCall(tempRoot, meta.callId)) discarded += 1
+      }
+      return reply({ ok: true, discarded, text: discarded === 0 ? 'No pending media.' : `Discarded ${discarded}.` })
     })
     add('/designer-copilot/library', async (request) => {
       const url = new URL(request.url, 'http://127.0.0.1')
