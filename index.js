@@ -1824,7 +1824,7 @@ export function apply(ctx, config) {
                   destination: { type: 'string' },
                   prompt: { type: 'string' },
                   status: { type: 'string' },
-                  path: { type: 'string' },
+                  path: { type: ['string', 'null'] },
                 },
               },
             },
