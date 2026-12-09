@@ -52,7 +52,7 @@ propose → research → directions → choose → media plan → confirm → pr
 
 - **Propose** — creates the project and shows a card with the phases and the expected number of assets. Nothing runs before the user accepts. Pass `type: "app"` for a mobile app (portrait screen directions, screen-structure brief) or `type: "pdf"` for a print document (A4 portrait pages, print-ready brief); the default is `type: "website"`.
 - **Research** — searches the market, reads up to four competitor pages, extracts their structure (title, headings, navigation, calls to action), and writes `research.md` with the sources. Without a search provider or results, the phase is skipped with the real reason; see [Research without a search key](#research-without-a-search-key).
-- **Directions** — three distinct directions, each rendered once at **1K, 16:9** as a **wireframe** (no readable copy, prices, plan names, or logos) in `directions/`. The user chooses one on the card.
+- **Directions** — three distinct directions, each rendered once at **1K** in the shape of the deliverable (**16:9** website, **9:16** app, **3:4** print) as a **wireframe**: no legible copy, captions, page numbers, prices, plan names, or logos — every element that would carry a letter is a plain grey bar. The user chooses one on the card.
 - **Media plan** — at most **8** assets derived from the chosen direction, with kind, purpose, destination, and a draft prompt. The user reviews and confirms.
 - **Production** — the media tools, one asset at a time. Passing `designer_asset: { project, asset }` links a generation to the plan: approving it marks the asset approved with its gallery path, and the last approval moves the project to handoff.
 - **Handoff** — `BRIEF.md` (structure, sections, responsive notes, motion, accessibility, media map, research, build instructions), `tokens.json`, and `assets.json`. The plugin then instructs the agent to implement section by section.
@@ -73,6 +73,18 @@ Mockups produced outside the plugin can be attached with `designer_workflow` act
 
 The card and the **Designer** tab read the same state through loopback routes; direction images are served from the project folder.
 
+### Verified live
+
+Three full runs on the reference setup, one per recipe:
+
+| Recipe | Project | Outcome |
+|---|---|---|
+| Website | editorial landing page for a roastery | 4 assets produced, `BRIEF.md` with sections, tokens and asset map |
+| App | coffee subscription app | 3 assets, 6 screens, screen-structure brief |
+| PDF | 24-page A4 photo catalogue | 6 assets approved, handoff, and the document itself |
+
+The PDF run went all the way into the deliverable: 24 pages at **216 × 303 mm** (A4 plus 3 mm of bleed per side), images read from the approved gallery through `assets.json`. Two limits worth stating: the exported file is RGB, because CMYK conversion is a prepress step the plugin does not perform, and the plate cells stay placeholders — the works are the client's content, not design. The competitor research was skipped in these runs for the reason described above; the workflow does not depend on it.
+
 ## Install
 
 Requires a DeepSeek Harness build with plugin support (a `dsh.bundle` manifest is declared).
@@ -87,7 +99,7 @@ The plugin is plain JavaScript with no build step. On Desktop, install through *
 
 - **A media provider** — OpenRouter is the reference provider; any OpenAI-compatible endpoint works for images and speech, with the differences listed under [Providers and compatibility](#providers-and-compatibility). The key is read from the environment variable named by `apiKeyEnv` (default `OPENROUTER_API_KEY`).
 - **A default model** — the configured session model is used for usage guides, title and description, prompt planning, and research synthesis.
-- **A web search provider** (optional) — needed for the competitor research phase. Without one the phase still tries a fetch fallback, then skips with the reason.
+- **A web search provider** (optional) — if the harness has one, the research phase uses it. Without one the phase drives the installed browser, and skips with the reason when that finds nothing.
 
 ### Research without a search key
 
@@ -180,12 +192,12 @@ confirm the media plan, and approve each asset as it is produced.
 - The API key is resolved by reference through the harness credentials service; the plugin never stores it.
 - Temporary media lives in `<DSH_HOME>/designer-copilot/tmp` and is deleted on approval, discard, Session disposal, or TTL expiry.
 - The workspace library and design projects are plain files inside the workspace, readable and editable by the user.
-- Competitor research sends the brief and the competitor pages you ask for to the configured web provider; nothing is kept outside the workspace except the model guides in `<DSH_HOME>/designer-copilot/guides`.
+- Competitor research sends the research query to the configured web provider; when the headless-browser fallback is used, the query goes to DuckDuckGo (then Bing) from the machine's own IP, and the competitor pages are read through the harness web provider. Nothing is kept outside the workspace except the model guides in `<DSH_HOME>/designer-copilot/guides`.
 
 ## Limitations (v1)
 
 - The design workflow covers **websites/landing pages**, **mobile apps**, and **print PDFs**; brand and social recipes are on the roadmap.
-- Competitor research is structural (HTML), not visual: screenshots would need a browser the plugin does not drive.
+- Competitor research is structural (HTML), not visual: the headless browser is used for discovery only. Capturing screenshots of competitor pages is on the roadmap.
 - Research can take about a minute; the three directions need one image generation each.
 - Approval is per call (a single image in the common case).
 - The Music category is configurable but has no generation tool yet.
@@ -195,7 +207,7 @@ confirm the media plan, and approve each asset as it is produced.
 ## Development
 
 ```sh
-node --check index.js client.js media.js planner.js store.js workflow.js research.js directions.js mediaplan.js handoff.js
+node --check index.js client.js media.js planner.js store.js workflow.js research.js browsersearch.js directions.js mediaplan.js handoff.js
 node test/host-smoke.mjs
 ```
 

@@ -1,8 +1,8 @@
 {
   "name": "@local/designer-copilot",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
-  "description": "Design assistant for DeepSeek Harness: destination-aware media tools, an approval library with regeneration, and a guided website workflow from research to a build brief.",
+  "description": "Design assistant for DeepSeek Harness: destination-aware media tools, an approval library with regeneration, and a guided website, app, and PDF workflow from research to a build brief.",
   "license": "MIT",
   "author": "Paroca72",
   "repository": {
@@ -36,6 +36,7 @@
     "store.js",
     "workflow.js",
     "research.js",
+    "browsersearch.js",
     "directions.js",
     "mediaplan.js",
     "handoff.js",
