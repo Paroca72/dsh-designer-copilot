@@ -222,11 +222,15 @@ section tells the agent not to wrap it in `run_code`.
   the flow continues. When `search` reports that no provider can run
   (`WEB_PROVIDER_CREDENTIAL_MISSING`, `WEB_PROVIDER_UNAVAILABLE`,
   `WEB_PROVIDER_CONFIGURED_MISSING`/`_UNAVAILABLE`, `WEB_PROVIDER_AMBIGUOUS`),
-  and `fetch` is still available, the query is retried against a results feed
-  through `web.fetch`; a feed entry is kept only when it shares a topic word
-  with the query, because engines return decoy pages to automated clients. The
-  fallback changes no source: every URL is one the feed returned and the page
-  itself was readable.
+  discovery falls back to the installed browser: `browsersearch.js` runs Chrome
+  or Edge with `--headless=new --dump-dom` on a DuckDuckGo results page, then on
+  a Bing one, decodes the engine redirect links (`uddg`, Bing's base64 `u=a1`)
+  back to their target URLs, and keeps only entries that share a topic word with
+  the query. The pages are still read through `web.fetch`, so no source is
+  invented; the browser only names URLs. `browserSearch: false` disables the
+  fallback, and `browserPath` pins the executable. Engines answer automated
+  clients with challenge pages and decoy results, so a rejected set means the
+  phase skips instead of reporting a false competitor.
 - **directions** asks the model for three distinct directions (structure first,
   not only colour) and renders each once at **1K, 16:9** in `directions/`.
   The mockups are wireframes: the prompt forbids readable copy, prices, plan

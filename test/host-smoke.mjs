@@ -459,40 +459,60 @@ const failedResearch = await researchCompetitors({
 assert.equal(failedResearch.ok, false)
 assert.match(failedResearch.reason, /WEB_PROVIDER_UNAVAILABLE/, 'the real search failure is reported')
 
-// Without a search credential the phase still runs: the same market is read
-// through web.fetch on a results feed, and every source stays a real URL.
-const feedXml = '<?xml version="1.0"?><rss><channel>'
-  + '<item><title>Calm portfolio studio</title><link>https://delta.example/work</link><description>A quiet portfolio grid</description></item>'
-  + '<item><title>Summer Place Apartments</title><link>https://decoy.example/</link><description>Decoy results are served to bots</description></item>'
-  + '<item><title>Self reference</title><link>https://www.bing.com/search?q=x</link><description>ignored</description></item>'
-  + '</channel></rss>'
-let feedQueries = 0
-const fedResearch = await researchCompetitors({
+// Without a search credential the phase still runs: the installed browser
+// discovers the pages, and a decoy result is dropped before it becomes a source.
+let browsedQueries = []
+const browsed = await researchCompetitors({
   web: {
     search: async () => {
       const error = new Error('no search credential')
       error.code = 'WEB_PROVIDER_CREDENTIAL_MISSING'
       throw error
     },
-    fetch: async (request) => {
-      if (request.url.includes('bing.com/search')) {
-        feedQueries += 1
-        return { url: request.url, statusCode: 200, body: { kind: 'text', content: feedXml }, truncated: false }
-      }
-      return {
-        url: request.url,
-        statusCode: 200,
-        body: { kind: 'html', content: '<title>Delta</title><h1>Work</h1><nav><a>Studio</a></nav>' },
-        truncated: false,
-      }
-    },
+    fetch: async (request) => ({
+      url: request.url,
+      statusCode: 200,
+      body: { kind: 'html', content: '<title>Delta</title><h1>Work</h1><nav><a>Studio</a></nav>' },
+      truncated: false,
+    }),
+  },
+  browserSearch: async (query) => {
+    browsedQueries.push(query)
+    return {
+      ok: true,
+      sources: [
+        { url: 'https://delta.example/work', title: 'Calm portfolio studio', snippet: 'A quiet portfolio grid' },
+        { url: 'https://decoy.example/', title: 'Summer Place Apartments', snippet: 'Decoy results are served to bots' },
+      ],
+    }
   },
   complete: async () => ({ text: '## Patterns\n- quiet grids' }),
   brief: 'a calm portfolio',
 })
-assert.equal(fedResearch.ok, true, 'a missing search credential degrades to the fetch fallback')
-assert.equal(feedQueries, 2, 'each query falls back once')
-assert.deepEqual(fedResearch.sources, ['https://delta.example/work'], 'only the relevant feed results are read')
+assert.equal(browsed.ok, true, 'a missing search credential degrades to the browser fallback')
+assert.equal(browsedQueries.length, 2, 'each query is browsed once')
+assert.deepEqual(browsed.sources, ['https://delta.example/work'], 'only the relevant browser results are read')
+assert.equal(
+  (await researchCompetitors({
+    web: { search: async () => { throw new Error('x') }, fetch: async () => ({}) },
+    browserSearch: async () => ({ ok: false, reason: 'no Chrome or Edge installation was found' }),
+    complete: async () => ({ text: 'x' }),
+    brief: 'x',
+  })).ok,
+  false,
+  'a browser that finds nothing still skips the phase',
+)
+
+// The browser fallback reads a real results page: the wrapper link is decoded
+// to its target, and the page's own chrome is not mistaken for a result.
+const { resultsOf } = await import('../browsersearch.js')
+const resultDom = '<ol id="b_results"><li class="b_algo" data-id="" iid="SERP.1">'
+  + '<h2><a target="_blank" href="https://www.bing.com/ck/a?!&amp;&amp;p=abc&amp;u=a1aHR0cHM6Ly9leGFtcGxlLmNvbS9h&amp;ntb=1">Example A</a></h2>'
+  + '<div class="b_caption"><p class="b_lineclamp2">A quiet grid</p></div></li>'
+  + '<li class="b_pag">next</li></ol>'
+assert.deepEqual(resultsOf(resultDom, 6), [
+  { url: 'https://example.com/a', title: 'Example A', snippet: 'A quiet grid' },
+])
 
 // Three directions are planned, rendered once at 1K, and stored in the project
 // folder so the library stays free of proposals.

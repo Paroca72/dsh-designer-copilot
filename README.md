@@ -91,9 +91,11 @@ The plugin is plain JavaScript with no build step. On Desktop, install through *
 
 ### Research without a search key
 
-The research phase uses DSH's web service. Its two operations differ: `web_fetch` reads any URL you know and needs no credential, while `web_search` runs through a search provider that does. When no search provider can authenticate, the phase falls back to reading a results feed through `web_fetch`, and accepts a result only when it shares a topic word with the query — search engines serve decoy results to automated clients, so an unverified hit is dropped rather than passed off as a competitor.
+The research phase uses DSH's web service. Its two operations differ: `web_fetch` reads any URL you know and needs no credential, while `web_search` runs through a search provider that does. When no search provider can run, the phase drives the **browser already installed on the machine** — Chrome, then Edge — in headless mode, renders the results page, and decodes the engine's redirect links back to their target URLs. No window appears, no extra dependency is installed, and the flag `browserSearch: false` turns it off.
 
-In practice the fallback is a best effort: DuckDuckGo, Mojeek, SearXNG instances, Siteinspire, and Awwwards answer bots with a challenge or a 403, and Bing's RSS feed returns unrelated pages for these queries. Expect the phase to skip. To make it run reliably, give the harness a search provider — a DeepSeek API key (`DEEPSEEK_API_KEY`, the default reference of `deepseek-search-api`) or another provider selected through `web.searchProvider`.
+Discovery is only half of it: the pages the browser names are then read through the harness's own fetch, and a result is kept only when it shares a topic word with the query. Search engines answer automated clients with decoy pages — unrelated results and challenge screens — so an unverified hit is dropped rather than handed to the model as a competitor. A phase that finds nothing is skipped with the reason, which is the honest outcome.
+
+In practice this depends on the network you are on. Chrome headless returns real competitor results from DuckDuckGo and Bing when the engines still trust the client; after a few requests they answer with a challenge page or with unrelated results, and the guard then rejects everything. When that happens, the reliable fix is a search provider — a DeepSeek API key (`DEEPSEEK_API_KEY`, the default reference of `deepseek-search-api`) or another provider selected through `web.searchProvider`.
 
 ## Configuration
 
@@ -110,6 +112,7 @@ Settings → Plugins → Designer Copilot. The model dialog under the workspace 
 | `promptPlanning` | `auto` plans the prompt and sizes the media; `off` sends it unchanged |
 | `guidesAuto` | Write a model's usage guide on selection |
 | `requestTimeoutMs`, `tempRetentionDays` | Deadline per request, lifetime of unapproved media |
+| `browserSearch`, `browserPath` | Read competitor results through the installed headless browser when no search provider can run; `browserPath` picks the executable |
 
 ## Providers and compatibility
 

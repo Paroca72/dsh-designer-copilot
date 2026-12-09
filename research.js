@@ -3,12 +3,16 @@
  *
  * The plugin runs the search itself: it looks for pages in the same market,
  * reads their structure (title, headings, navigation, calls to action) and asks
- * the configured model for a compact research note. Nothing here invents a
- * source: every URL in the note comes from the provider, and a missing web
- * provider is a skipped phase, not a failure.
+ * the configured model for a compact research note. Discovery is the harness's
+ * search when a provider can run, and an installed headless browser otherwise;
+ * a result that does not share a topic word with the query is dropped. Nothing
+ * here invents a source: every URL in the note comes from one of those two, and
+ * a missing web provider is a skipped phase, not a failure.
  *
  * @module @local/designer-copilot/research
  */
+
+import { matchesQuery } from './browsersearch.js'
 
 const SYSTEM = 'You are a design researcher for a design studio. '
   + 'From the competitor outlines supplied, write a concise Markdown research note in English, '
@@ -116,65 +120,6 @@ function sourcesFromSearch(result) {
   return out
 }
 
-/** A results feed read through `web.fetch`; the query is already encoded. */
-const FALLBACK_FEED = 'https://www.bing.com/search?format=rss&q='
-
-/** Query words too generic to prove that a result is about the brief. */
-const GENERIC_WORDS = new Set([
-  'website', 'websites', 'design', 'designs', 'example', 'examples', 'best',
-  'page', 'pages', 'site', 'sites', 'landing', 'ideas', 'inspiration', 'modern',
-])
-
-/**
- * Whether a feed result plausibly answers the query: it shares at least one
- * topic word with it. Search engines serve decoy results to suspected bots, so
- * an unverified result is dropped rather than handed to the model as a source.
- */
-function matchesQuery(entry, query) {
-  const wanted = (String(query ?? '').toLowerCase().match(/[a-z0-9]{4,}/g) ?? [])
-    .filter((token) => !GENERIC_WORDS.has(token))
-  if (wanted.length === 0) return true
-  const haystack = `${entry.title} ${entry.snippet} ${entry.url}`.toLowerCase()
-  return wanted.some((token) => haystack.includes(token))
-}
-
-/**
- * Search without a search provider, by reading a results feed through
- * `web.fetch`. Used only when the seam reports that no search provider can
- * run, so a missing credential degrades the phase instead of skipping it.
- * @returns `{ url, title, snippet }[]`, empty when the feed answers nothing.
- */
-async function searchViaFetch(web, query, signal) {
-  const result = await web.fetch({ url: `${FALLBACK_FEED}${encodeURIComponent(query)}` }, signal)
-  if (typeof result?.statusCode === 'number' && result.statusCode >= 400) return []
-  const xml = typeof result?.body?.content === 'string' ? result.body.content : ''
-  if (xml.length === 0) return []
-  const out = []
-  for (const item of xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
-    const block = item[0]
-    const link = /<link>([\s\S]*?)<\/link>/i.exec(block)
-    const title = /<title>([\s\S]*?)<\/title>/i.exec(block)
-    const description = /<description>([\s\S]*?)<\/description>/i.exec(block)
-    const target = decodeEntities(String(link?.[1] ?? '')).trim()
-    if (!/^https?:\/\//i.test(target)) continue
-    const host = hostOf(target)
-    if (host.length === 0) continue
-    if (host.endsWith('bing.com') || host.endsWith('microsoft.com')) continue
-    const entry = {
-      url: target,
-      title: decodeEntities(String(title?.[1] ?? '')).replace(/\s+/g, ' ').trim().slice(0, 160),
-      snippet: decodeEntities(String(description?.[1] ?? ''))
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 400),
-    }
-    if (!matchesQuery(entry, query)) continue
-    out.push(entry)
-  }
-  return out
-}
-
 /** Append the unseen hosts of one result set, capped at `maxPages`. */
 function addSources(sources, found, maxPages) {
   for (const entry of found) {
@@ -205,10 +150,11 @@ function promptFor(brief, pages) {
 
 /**
  * Research the competitors of one brief.
- * @param options - the web service, the model call, the brief, and cancellation.
+ * @param options - the web service, the model call, the brief, an optional
+ *   `browserSearch(query, signal)` discovery function, and cancellation.
  * @returns `{ ok: true, markdown, sources }` or `{ ok: false, reason }`.
  */
-export async function researchCompetitors({ web, complete, brief, topic, signal, maxPages = 4 }) {
+export async function researchCompetitors({ web, complete, brief, topic, signal, maxPages = 4, browserSearch = null }) {
   if (web === null || web === undefined || typeof web.fetch !== 'function') {
     return { ok: false, reason: 'the web service is unavailable' }
   }
@@ -217,9 +163,7 @@ export async function researchCompetitors({ web, complete, brief, topic, signal,
   let fallbackFailure = null
   for (const query of queriesFor(topic ?? brief)) {
     if (sources.length >= maxPages) break
-    if (typeof web.search !== 'function') {
-      searchFailure = searchFailure ?? new Error('the web service has no search capability')
-    } else {
+    if (typeof web.search === 'function') {
       try {
         addSources(sources, sourcesFromSearch(await web.search({ query, maxResults: 6 }, signal)), maxPages)
         continue
@@ -230,9 +174,19 @@ export async function researchCompetitors({ web, complete, brief, topic, signal,
         }
         searchFailure = searchFailure ?? error
       }
+    } else {
+      searchFailure = searchFailure ?? new Error('the web service has no search capability')
     }
+    if (typeof browserSearch !== 'function') continue
     try {
-      addSources(sources, await searchViaFetch(web, query, signal), maxPages)
+      const found = await browserSearch(query, signal)
+      const entries = found !== null && typeof found === 'object' && found.ok === true
+        ? (Array.isArray(found.sources) ? found.sources : [])
+        : []
+      if (entries.length === 0 && typeof found?.reason === 'string') {
+        fallbackFailure = fallbackFailure ?? new Error(found.reason)
+      }
+      addSources(sources, entries.filter((entry) => matchesQuery(entry, query)), maxPages)
     } catch (error) {
       fallbackFailure = fallbackFailure ?? error
     }
@@ -243,7 +197,7 @@ export async function researchCompetitors({ web, complete, brief, topic, signal,
       : `: ${String(searchFailure.code ?? searchFailure.message ?? searchFailure)}`
     const fallback = fallbackFailure === null
       ? ''
-      : `; the fetch fallback failed too: ${String(fallbackFailure.message ?? fallbackFailure)}`
+      : `; the browser fallback returned nothing: ${String(fallbackFailure.message ?? fallbackFailure)}`
     return { ok: false, reason: `the web search returned no competitor page${detail}${fallback}` }
   }
   const pages = []

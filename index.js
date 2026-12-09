@@ -20,6 +20,7 @@ import { createRequire } from 'node:module'
 import { CATEGORIES, createMedia, guideRootOf, slugify } from './media.js'
 import { planMedia, parseJsonObject } from './planner.js'
 import { researchCompetitors } from './research.js'
+import { searchWithBrowser } from './browsersearch.js'
 import { planDirections, writeDirections } from './directions.js'
 import { planMediaAssets } from './mediaplan.js'
 import { writeHandoff } from './handoff.js'
@@ -129,6 +130,10 @@ export const Config = z === null ? undefined : z.object({
   requestTimeoutMs: z.number().default(180000),
   /** Days an unapproved media item stays on disk; `0` keeps it until it is discarded or its session ends. */
   tempRetentionDays: z.number().default(7),
+  /** Read competitor results through an installed headless Chrome or Edge when no search provider can run. */
+  browserSearch: z.boolean().default(true),
+  /** Browser executable for `browserSearch`; empty detects Chrome, then Edge. */
+  browserPath: z.string().default(''),
 })
 
 /** Session identity behind one tool execution, used to scope the temp store. */
@@ -392,6 +397,8 @@ const DEFAULT_SETTINGS = {
   defaultResolution: '',
   requestTimeoutMs: 180000,
   tempRetentionDays: 7,
+  browserSearch: true,
+  browserPath: '',
 }
 
 /**
@@ -732,6 +739,9 @@ export function apply(ctx, config) {
       brief: project.brief,
       topic,
       signal,
+      browserSearch: settings.browserSearch === false
+        ? null
+        : (query, abort) => searchWithBrowser({ query, browserPath: settings.browserPath, signal: abort }),
     })
     if (!result.ok) {
       await skipPhase(root, project.id, result.reason)
