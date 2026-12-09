@@ -219,7 +219,14 @@ section tells the agent not to wrap it in `run_code`.
   to action) and writes `research.md` with the sources. Without a web provider,
   without results, or when the pages cannot be read, the phase is marked
   `skipped` with the real reason (for example `WEB_PROVIDER_UNAVAILABLE`) and
-  the flow continues.
+  the flow continues. When `search` reports that no provider can run
+  (`WEB_PROVIDER_CREDENTIAL_MISSING`, `WEB_PROVIDER_UNAVAILABLE`,
+  `WEB_PROVIDER_CONFIGURED_MISSING`/`_UNAVAILABLE`, `WEB_PROVIDER_AMBIGUOUS`),
+  and `fetch` is still available, the query is retried against a results feed
+  through `web.fetch`; a feed entry is kept only when it shares a topic word
+  with the query, because engines return decoy pages to automated clients. The
+  fallback changes no source: every URL is one the feed returned and the page
+  itself was readable.
 - **directions** asks the model for three distinct directions (structure first,
   not only colour) and renders each once at **1K, 16:9** in `directions/`.
   The mockups are wireframes: the prompt forbids readable copy, prices, plan

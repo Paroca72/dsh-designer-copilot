@@ -459,6 +459,41 @@ const failedResearch = await researchCompetitors({
 assert.equal(failedResearch.ok, false)
 assert.match(failedResearch.reason, /WEB_PROVIDER_UNAVAILABLE/, 'the real search failure is reported')
 
+// Without a search credential the phase still runs: the same market is read
+// through web.fetch on a results feed, and every source stays a real URL.
+const feedXml = '<?xml version="1.0"?><rss><channel>'
+  + '<item><title>Calm portfolio studio</title><link>https://delta.example/work</link><description>A quiet portfolio grid</description></item>'
+  + '<item><title>Summer Place Apartments</title><link>https://decoy.example/</link><description>Decoy results are served to bots</description></item>'
+  + '<item><title>Self reference</title><link>https://www.bing.com/search?q=x</link><description>ignored</description></item>'
+  + '</channel></rss>'
+let feedQueries = 0
+const fedResearch = await researchCompetitors({
+  web: {
+    search: async () => {
+      const error = new Error('no search credential')
+      error.code = 'WEB_PROVIDER_CREDENTIAL_MISSING'
+      throw error
+    },
+    fetch: async (request) => {
+      if (request.url.includes('bing.com/search')) {
+        feedQueries += 1
+        return { url: request.url, statusCode: 200, body: { kind: 'text', content: feedXml }, truncated: false }
+      }
+      return {
+        url: request.url,
+        statusCode: 200,
+        body: { kind: 'html', content: '<title>Delta</title><h1>Work</h1><nav><a>Studio</a></nav>' },
+        truncated: false,
+      }
+    },
+  },
+  complete: async () => ({ text: '## Patterns\n- quiet grids' }),
+  brief: 'a calm portfolio',
+})
+assert.equal(fedResearch.ok, true, 'a missing search credential degrades to the fetch fallback')
+assert.equal(feedQueries, 2, 'each query falls back once')
+assert.deepEqual(fedResearch.sources, ['https://delta.example/work'], 'only the relevant feed results are read')
+
 // Three directions are planned, rendered once at 1K, and stored in the project
 // folder so the library stays free of proposals.
 const { planDirections, writeDirections } = await import('../directions.js')

@@ -51,7 +51,7 @@ propose → research → directions → choose → media plan → confirm → pr
 ```
 
 - **Propose** — creates the project and shows a card with the phases and the expected number of assets. Nothing runs before the user accepts. Pass `type: "app"` for a mobile app (portrait screen directions, screen-structure brief) or `type: "pdf"` for a print document (A4 portrait pages, print-ready brief); the default is `type: "website"`.
-- **Research** — searches the market, reads up to four competitor pages, extracts their structure (title, headings, navigation, calls to action), and writes `research.md` with the sources. Without a web provider or results, the phase is skipped with the real reason.
+- **Research** — searches the market, reads up to four competitor pages, extracts their structure (title, headings, navigation, calls to action), and writes `research.md` with the sources. Without a search provider or results, the phase is skipped with the real reason; see [Research without a search key](#research-without-a-search-key).
 - **Directions** — three distinct directions, each rendered once at **1K, 16:9** as a **wireframe** (no readable copy, prices, plan names, or logos) in `directions/`. The user chooses one on the card.
 - **Media plan** — at most **8** assets derived from the chosen direction, with kind, purpose, destination, and a draft prompt. The user reviews and confirms.
 - **Production** — the media tools, one asset at a time. Passing `designer_asset: { project, asset }` links a generation to the plan: approving it marks the asset approved with its gallery path, and the last approval moves the project to handoff.
@@ -87,7 +87,13 @@ The plugin is plain JavaScript with no build step. On Desktop, install through *
 
 - **A media provider** — OpenRouter is the reference provider; any OpenAI-compatible endpoint works for images and speech, with the differences listed under [Providers and compatibility](#providers-and-compatibility). The key is read from the environment variable named by `apiKeyEnv` (default `OPENROUTER_API_KEY`).
 - **A default model** — the configured session model is used for usage guides, title and description, prompt planning, and research synthesis.
-- **A web search provider** (optional) — needed for the competitor research phase; without it the phase is skipped with the reason.
+- **A web search provider** (optional) — needed for the competitor research phase. Without one the phase still tries a fetch fallback, then skips with the reason.
+
+### Research without a search key
+
+The research phase uses DSH's web service. Its two operations differ: `web_fetch` reads any URL you know and needs no credential, while `web_search` runs through a search provider that does. When no search provider can authenticate, the phase falls back to reading a results feed through `web_fetch`, and accepts a result only when it shares a topic word with the query — search engines serve decoy results to automated clients, so an unverified hit is dropped rather than passed off as a competitor.
+
+In practice the fallback is a best effort: DuckDuckGo, Mojeek, SearXNG instances, Siteinspire, and Awwwards answer bots with a challenge or a 403, and Bing's RSS feed returns unrelated pages for these queries. Expect the phase to skip. To make it run reliably, give the harness a search provider — a DeepSeek API key (`DEEPSEEK_API_KEY`, the default reference of `deepseek-search-api`) or another provider selected through `web.searchProvider`.
 
 ## Configuration
 

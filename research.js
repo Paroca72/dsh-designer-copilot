@@ -86,6 +86,106 @@ function hostOf(url) {
   }
 }
 
+/**
+ * The provider codes that mean "no search provider can run here": a missing
+ * credential, a missing provider, or an ambiguous choice. Fetch is a separate
+ * capability with its own provider, so a results feed read through `web.fetch`
+ * can still answer a search in these cases.
+ */
+function isSearchUnavailable(error) {
+  const code = String(error?.code ?? '')
+  return code === 'WEB_PROVIDER_CREDENTIAL_MISSING'
+    || code === 'WEB_PROVIDER_UNAVAILABLE'
+    || code === 'WEB_PROVIDER_CONFIGURED_MISSING'
+    || code === 'WEB_PROVIDER_CONFIGURED_UNAVAILABLE'
+    || code === 'WEB_PROVIDER_AMBIGUOUS'
+}
+
+/** The seam's normalized search sources as `{ url, title, snippet }`. */
+function sourcesFromSearch(result) {
+  const out = []
+  for (const source of Array.isArray(result?.sources) ? result.sources : []) {
+    const url = typeof source?.url === 'string' ? source.url : ''
+    if (!/^https?:\/\//i.test(url)) continue
+    out.push({
+      url,
+      title: String(source?.title ?? '').slice(0, 160),
+      snippet: String(source?.snippet ?? source?.summary ?? '').slice(0, 400),
+    })
+  }
+  return out
+}
+
+/** A results feed read through `web.fetch`; the query is already encoded. */
+const FALLBACK_FEED = 'https://www.bing.com/search?format=rss&q='
+
+/** Query words too generic to prove that a result is about the brief. */
+const GENERIC_WORDS = new Set([
+  'website', 'websites', 'design', 'designs', 'example', 'examples', 'best',
+  'page', 'pages', 'site', 'sites', 'landing', 'ideas', 'inspiration', 'modern',
+])
+
+/**
+ * Whether a feed result plausibly answers the query: it shares at least one
+ * topic word with it. Search engines serve decoy results to suspected bots, so
+ * an unverified result is dropped rather than handed to the model as a source.
+ */
+function matchesQuery(entry, query) {
+  const wanted = (String(query ?? '').toLowerCase().match(/[a-z0-9]{4,}/g) ?? [])
+    .filter((token) => !GENERIC_WORDS.has(token))
+  if (wanted.length === 0) return true
+  const haystack = `${entry.title} ${entry.snippet} ${entry.url}`.toLowerCase()
+  return wanted.some((token) => haystack.includes(token))
+}
+
+/**
+ * Search without a search provider, by reading a results feed through
+ * `web.fetch`. Used only when the seam reports that no search provider can
+ * run, so a missing credential degrades the phase instead of skipping it.
+ * @returns `{ url, title, snippet }[]`, empty when the feed answers nothing.
+ */
+async function searchViaFetch(web, query, signal) {
+  const result = await web.fetch({ url: `${FALLBACK_FEED}${encodeURIComponent(query)}` }, signal)
+  if (typeof result?.statusCode === 'number' && result.statusCode >= 400) return []
+  const xml = typeof result?.body?.content === 'string' ? result.body.content : ''
+  if (xml.length === 0) return []
+  const out = []
+  for (const item of xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
+    const block = item[0]
+    const link = /<link>([\s\S]*?)<\/link>/i.exec(block)
+    const title = /<title>([\s\S]*?)<\/title>/i.exec(block)
+    const description = /<description>([\s\S]*?)<\/description>/i.exec(block)
+    const target = decodeEntities(String(link?.[1] ?? '')).trim()
+    if (!/^https?:\/\//i.test(target)) continue
+    const host = hostOf(target)
+    if (host.length === 0) continue
+    if (host.endsWith('bing.com') || host.endsWith('microsoft.com')) continue
+    const entry = {
+      url: target,
+      title: decodeEntities(String(title?.[1] ?? '')).replace(/\s+/g, ' ').trim().slice(0, 160),
+      snippet: decodeEntities(String(description?.[1] ?? ''))
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 400),
+    }
+    if (!matchesQuery(entry, query)) continue
+    out.push(entry)
+  }
+  return out
+}
+
+/** Append the unseen hosts of one result set, capped at `maxPages`. */
+function addSources(sources, found, maxPages) {
+  for (const entry of found) {
+    if (sources.length >= maxPages) return
+    const host = hostOf(entry.url)
+    if (host.length === 0) continue
+    if (sources.some((known) => known.host === host)) continue
+    sources.push({ url: entry.url, host, title: entry.title, snippet: entry.snippet })
+  }
+}
+
 /** Compose the research brief handed to the model. */
 function promptFor(brief, pages) {
   const parts = [
@@ -109,40 +209,42 @@ function promptFor(brief, pages) {
  * @returns `{ ok: true, markdown, sources }` or `{ ok: false, reason }`.
  */
 export async function researchCompetitors({ web, complete, brief, topic, signal, maxPages = 4 }) {
-  if (web === null || web === undefined || typeof web.search !== 'function' || typeof web.fetch !== 'function') {
+  if (web === null || web === undefined || typeof web.fetch !== 'function') {
     return { ok: false, reason: 'the web service is unavailable' }
   }
   const sources = []
   let searchFailure = null
+  let fallbackFailure = null
   for (const query of queriesFor(topic ?? brief)) {
     if (sources.length >= maxPages) break
-    let result = null
-    try {
-      result = await web.search({ query, maxResults: 6 }, signal)
-    } catch (error) {
-      searchFailure = error
-      continue
+    if (typeof web.search !== 'function') {
+      searchFailure = searchFailure ?? new Error('the web service has no search capability')
+    } else {
+      try {
+        addSources(sources, sourcesFromSearch(await web.search({ query, maxResults: 6 }, signal)), maxPages)
+        continue
+      } catch (error) {
+        if (!isSearchUnavailable(error)) {
+          searchFailure = error
+          continue
+        }
+        searchFailure = searchFailure ?? error
+      }
     }
-    for (const source of Array.isArray(result?.sources) ? result.sources : []) {
-      if (sources.length >= maxPages) break
-      const url = typeof source?.url === 'string' ? source.url : ''
-      if (!/^https?:\/\//i.test(url)) continue
-      const host = hostOf(url)
-      if (host.length === 0) continue
-      if (sources.some((entry) => entry.host === host)) continue
-      sources.push({
-        url,
-        host,
-        title: String(source?.title ?? '').slice(0, 160),
-        snippet: String(source?.snippet ?? source?.summary ?? '').slice(0, 400),
-      })
+    try {
+      addSources(sources, await searchViaFetch(web, query, signal), maxPages)
+    } catch (error) {
+      fallbackFailure = fallbackFailure ?? error
     }
   }
   if (sources.length === 0) {
     const detail = searchFailure === null
       ? ''
       : `: ${String(searchFailure.code ?? searchFailure.message ?? searchFailure)}`
-    return { ok: false, reason: `the web search returned no competitor page${detail}` }
+    const fallback = fallbackFailure === null
+      ? ''
+      : `; the fetch fallback failed too: ${String(fallbackFailure.message ?? fallbackFailure)}`
+    return { ok: false, reason: `the web search returned no competitor page${detail}${fallback}` }
   }
   const pages = []
   for (const source of sources) {
