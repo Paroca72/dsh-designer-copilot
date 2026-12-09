@@ -535,9 +535,10 @@ const handoff = await writeHandoff({
   complete: async () => ({
     text: JSON.stringify({
       sections: [
-        { name: 'Hero', layout: 'full-bleed, left-aligned copy', notes: 'one CTA' },
+        { name: 'Opening', layout: 'full-bleed, left-aligned copy', notes: 'one CTA' },
         { name: 'Gallery', layout: '3-column grid', notes: '' },
       ],
+      assets: [{ id: 'hero', section: 'Opening' }],
       tokens: { colors: { background: '#0b0b0f', accent: '#ff2d55' }, typography: { family: 'Inter' } },
     }),
   }),
@@ -550,7 +551,7 @@ assert.match(briefText, /Hero/)
 const tokens = JSON.parse(await fs.readFile(path.join(projectDir, 'tokens.json'), 'utf8'))
 assert.equal(tokens.colors.accent, '#ff2d55')
 const manifest = JSON.parse(await fs.readFile(path.join(projectDir, 'assets.json'), 'utf8'))
-assert.equal(manifest.assets[0].section, 'Hero', 'the asset is mapped to its section')
+assert.equal(manifest.assets[0].section, 'Opening', 'the model asset mapping is used')
 let handoffRefused = false
 try {
   await writeHandoff({
