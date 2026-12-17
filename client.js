@@ -194,6 +194,34 @@ video.dc-card-media { max-height: 360px; }
 .dc-lib-pane { box-sizing: border-box; display: flex; height: 100%; padding: 12px; overflow: hidden; }
 .dc-lib-pane > .dc-lib-page { flex: 1; min-height: 0; }
 .dc-lib-pane .dc-lib-card { flex: 1; max-height: none; }
+.dc-lib-browser { display: flex; flex-direction: column; gap: 10px; }
+.dc-folder-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.dc-crumbs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 12px; }
+.dc-crumb { font: inherit; font-size: 12px; line-height: 1; padding: 5px 8px; border-radius: 6px;
+  cursor: pointer; border: 1px solid transparent; background: transparent;
+  color: var(--dsw-alias-label-secondary); }
+.dc-crumb:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); }
+.dc-crumb[data-active="true"] { color: var(--dsw-alias-label-primary); font-weight: 600;
+  background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-border-l1); }
+.dc-crumb-sep { color: var(--dsw-alias-label-secondary); font-size: 11px; }
+.dc-folder-toolbar { display: flex; gap: 6px; flex-wrap: wrap; }
+.dc-folder-children { display: flex; flex-wrap: wrap; gap: 6px; }
+.dc-folder-btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12px;
+  padding: 6px 9px; border-radius: 8px; cursor: pointer; color: var(--dsw-alias-label-primary);
+  border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2); }
+.dc-folder-btn:hover { border-color: var(--dsw-alias-brand-primary); }
+.dc-lib-tile.dc-folder-tile { align-items: center; justify-content: center; text-align: center; gap: 8px;
+  min-height: 148px; cursor: pointer; font: inherit; }
+.dc-lib-tile.dc-folder-tile:hover { border-color: var(--dsw-alias-brand-primary); }
+.dc-lib-tile.dc-folder-tile:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.dc-folder-icon { display: flex; color: #555555; }
+.dc-lib-tile.dc-folder-tile:hover .dc-folder-icon { color: var(--dsw-alias-brand-primary); }
+.dc-folder-name { font-size: 12px; font-weight: 600; color: #1f1f1f; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-lib-tile .dc-folder-path { font-size: 10px; color: #666666; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.dc-move-new-row { display: flex; align-items: center; gap: 6px; }
+.dc-move-new-row .dc-input { flex: 1; min-width: 0; }
 .dc-scrim-edit { z-index: 90; }
 .dc-dialog-edit { z-index: 91; width: 440px; }
 @keyframes dc-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
@@ -256,7 +284,7 @@ video.dc-card-media { max-height: 360px; }
         menuModel: 'Designer Copilot',
         menuLibrary: 'Media library',
         libraryTitle: 'Media library',
-        librarySubtitle: 'Approved media of this workspace, one folder per category.',
+        librarySubtitle: 'Approved media of this workspace, organized in real folders inside Images, Audio, and Video.',
         libraryAll: 'All',
         libraryEmpty: 'No approved media yet: approve a generation in the chat.',
         libraryLoading: 'Reading the library…',
@@ -312,6 +340,23 @@ video.dc-card-media { max-height: 360px; }
         libraryCopied: 'Path copied',
         libraryCopy: 'Copy path',
         libraryNoWorkspace: 'This entry needs a workspace.',
+        libraryFolderNew: 'New folder',
+        libraryOpenFolder: 'Open folder',
+        libraryFolderRename: 'Rename folder',
+        libraryFolderDelete: 'Delete folder',
+        libraryFolderName: 'Folder name',
+        libraryFolderDeleteConfirm: 'Delete this empty folder?',
+        libraryFolderEmpty: 'No media in this folder.',
+        libraryFolderRoot: 'No folder',
+        libraryFolderMove: 'Move',
+        libraryFolderBreadcrumb: 'Folder path',
+        libraryMoveTitle: 'Move media',
+        libraryMoveDestination: 'Destination folder',
+        libraryMoveConfirm: 'Move',
+        libraryMoveNewFolder: 'New folder',
+        libraryMoveNewFolderPlaceholder: 'Folder name',
+        libraryMoveCreate: 'Create folder',
+        libraryMoveNewInside: 'Created inside',
         categoryImage: 'Image',
         categoryVideo: 'Video',
         categorySpeech: 'Speech',
@@ -378,7 +423,7 @@ video.dc-card-media { max-height: 360px; }
         menuModel: 'Designer Copilot',
         menuLibrary: 'Libreria media',
         libraryTitle: 'Libreria media',
-        librarySubtitle: 'I media approvati di questo workspace, una cartella per categoria.',
+        librarySubtitle: 'I media approvati di questo workspace, organizzati in cartelle reali dentro Images, Audio e Video.',
         libraryAll: 'Tutti',
         libraryEmpty: 'Ancora nessun media approvato: approva una generazione in chat.',
         libraryLoading: 'Leggo la libreria…',
@@ -434,6 +479,23 @@ video.dc-card-media { max-height: 360px; }
         libraryCopied: 'Percorso copiato',
         libraryCopy: 'Copia percorso',
         libraryNoWorkspace: 'Questa voce richiede un workspace.',
+        libraryFolderNew: 'Nuova cartella',
+        libraryOpenFolder: 'Apri cartella',
+        libraryFolderRename: 'Rinomina cartella',
+        libraryFolderDelete: 'Elimina cartella',
+        libraryFolderName: 'Nome cartella',
+        libraryFolderDeleteConfirm: 'Eliminare questa cartella vuota?',
+        libraryFolderEmpty: 'Nessun media in questa cartella.',
+        libraryFolderRoot: 'Senza cartella',
+        libraryFolderMove: 'Sposta',
+        libraryFolderBreadcrumb: 'Percorso cartella',
+        libraryMoveTitle: 'Sposta media',
+        libraryMoveDestination: 'Cartella di destinazione',
+        libraryMoveConfirm: 'Sposta',
+        libraryMoveNewFolder: 'Nuova cartella',
+        libraryMoveNewFolderPlaceholder: 'Nome cartella',
+        libraryMoveCreate: 'Crea cartella',
+        libraryMoveNewInside: 'Creata dentro',
         categoryImage: 'Immagine',
         categoryVideo: 'Video',
         categorySpeech: 'Voce',
@@ -937,6 +999,16 @@ video.dc-card-media { max-height: 360px; }
       return h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': true },
         h('rect', { x: 2, y: 2, width: 8, height: 10, rx: 1.5, fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 }),
         h('path', { d: 'M6 6h6.5a1.5 1.5 0 0 1 1.5 1.5V13a1 1 0 0 1-1 1H8', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 }))
+    }
+
+    /** Folder: library folder navigation and moving one item. */
+    function FolderGlyph(props) {
+      const size = Number.isFinite(props?.size) ? props.size : 14
+      return h('svg', { viewBox: '0 0 16 16', width: size, height: size, 'aria-hidden': true },
+        h('path', {
+          d: 'M1.5 3.5h4.2l1.3 1.5h7.5v7.5h-13z',
+          fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round',
+        }))
     }
 
     /** The model dialog: category tabs, the provider catalogue, and a free field. */
@@ -1590,7 +1662,14 @@ video.dc-card-media { max-height: 360px; }
       const workspace = typeof workspaceId === 'string' ? workspaceId : ''
       const session = typeof sessionId === 'string' ? sessionId : ''
       const [items, setItems] = useState(null)
+      const [folders, setFolders] = useState([])
       const [tab, setTab] = useState('all')
+      const [folder, setFolder] = useState('')
+      const [folderDialog, setFolderDialog] = useState(null)
+      const [folderDeleting, setFolderDeleting] = useState(null)
+      const [moving, setMoving] = useState(null)
+      const [moveTarget, setMoveTarget] = useState('')
+      const [newFolderName, setNewFolderName] = useState('')
       const [editing, setEditing] = useState(null)
       const [deleting, setDeleting] = useState(null)
       const [notice, setNotice] = useState('')
@@ -1604,6 +1683,7 @@ video.dc-card-media { max-height: 360px; }
       const load = useCallback(async () => {
         if (scopeQuery.length === 0) {
           setItems([])
+          setFolders([])
           setStatus({ kind: 'error', message: t('libraryNoWorkspace') })
           return
         }
@@ -1617,6 +1697,7 @@ video.dc-card-media { max-height: 360px; }
             const body = await response.json().catch(() => null)
             if (!response.ok) throw new Error(String(body?.error ?? `HTTP ${response.status}`))
             setItems(Array.isArray(body?.items) ? body.items : [])
+            setFolders(Array.isArray(body?.folders) ? body.folders : [])
             setStatus({ kind: 'ready', message: '' })
             return
           } catch (error) {
@@ -1627,6 +1708,7 @@ video.dc-card-media { max-height: 360px; }
           }
         }
         setItems([])
+        setFolders([])
         setStatus({ kind: 'error', message: lastError })
       }, [scopeQuery, t])
 
@@ -1683,6 +1765,21 @@ video.dc-card-media { max-height: 360px; }
           if (event.key !== 'Escape') return
           // A regeneration is already spending a provider call: keep the window.
           if (status.kind === 'regenerating') return
+          if (folderDialog !== null) {
+            event.stopPropagation()
+            if (status.kind !== 'saving') setFolderDialog(null)
+            return
+          }
+          if (folderDeleting !== null) {
+            event.stopPropagation()
+            if (status.kind !== 'saving') setFolderDeleting(null)
+            return
+          }
+          if (moving !== null) {
+            event.stopPropagation()
+            if (status.kind !== 'saving') setMoving(null)
+            return
+          }
           if (editing !== null) {
             event.stopPropagation()
             setEditing(null)
@@ -1700,12 +1797,13 @@ video.dc-card-media { max-height: 360px; }
         }
         document.addEventListener('keydown', onKeyDown)
         return () => { document.removeEventListener('keydown', onKeyDown) }
-      }, [deleting, editing, onRequestClose, status.kind])
+      }, [deleting, editing, folderDeleting, folderDialog, moving, onRequestClose, status.kind])
 
       const filteredItems = useMemo(() => {
         const list = items ?? []
-        return tab === 'all' ? list : list.filter((item) => item.category === tab)
-      }, [items, tab])
+        if (tab === 'all') return list
+        return list.filter((item) => item.category === tab && String(item.folder ?? '') === folder)
+      }, [items, tab, folder])
 
       const counts = useMemo(() => {
         const result = { all: (items ?? []).length }
@@ -1716,20 +1814,157 @@ video.dc-card-media { max-height: 360px; }
         return result
       }, [items])
 
-      const groups = useMemo(() => {
-        const order = ['Images', 'Audio', 'Video']
-        const map = new Map()
-        for (const item of filteredItems) {
-          const key = typeof item.category === 'string' && item.category.length > 0 ? item.category : 'Images'
-          if (!map.has(key)) map.set(key, [])
-          map.get(key).push(item)
+      // The All tab is rendered per category below; a type tab uses filteredItems.
+
+      const foldersByCategory = useMemo(() => {
+        const result = { Images: [], Audio: [], Video: [] }
+        for (const entry of folders) {
+          if (entry === null || entry === undefined) continue
+          if (!Array.isArray(result[entry.category]) || typeof entry.path !== 'string') continue
+          result[entry.category].push(entry.path)
         }
-        return [...map.entries()].sort((left, right) => {
-          const leftIndex = order.indexOf(left[0])
-          const rightIndex = order.indexOf(right[0])
-          return (leftIndex === -1 ? 99 : leftIndex) - (rightIndex === -1 ? 99 : rightIndex)
+        for (const list of Object.values(result)) list.sort((left, right) => left.localeCompare(right))
+        return result
+      }, [folders])
+
+      const allSections = useMemo(() => {
+        if (tab !== 'all') return []
+        return ['Images', 'Audio', 'Video'].map((category) => ({
+          category,
+          folders: foldersByCategory[category] ?? [],
+          items: (items ?? []).filter((item) => (typeof item.category === 'string' && item.category.length > 0 ? item.category : 'Images') === category),
+        })).filter((section) => section.folders.length > 0 || section.items.length > 0)
+      }, [foldersByCategory, items, tab])
+
+      const allFolders = tab === 'all' ? [] : (foldersByCategory[tab] ?? [])
+
+      const childFolders = useMemo(() => {
+        if (tab === 'all') return []
+        const prefix = folder.length === 0 ? '' : `${folder}/`
+        const children = new Map()
+        for (const entryPath of allFolders) {
+          if (!entryPath.startsWith(prefix)) continue
+          const rest = entryPath.slice(prefix.length)
+          if (rest.length === 0) continue
+          const segment = rest.split('/')[0]
+          if (segment.length === 0 || children.has(segment)) continue
+          children.set(segment, prefix + segment)
+        }
+        return [...children.entries()]
+          .sort((left, right) => left[0].localeCompare(right[0]))
+          .map(([name, path]) => ({ name, path }))
+      }, [allFolders, folder, tab])
+
+      const crumbs = useMemo(() => {
+        const list = [{ label: tab.length > 0 ? tab : t('libraryAll'), path: '' }]
+        if (tab === 'all') return list
+        let accumulated = ''
+        for (const part of folder.split('/')) {
+          if (part.length === 0) continue
+          accumulated = accumulated.length === 0 ? part : `${accumulated}/${part}`
+          list.push({ label: part, path: accumulated })
+        }
+        return list
+      }, [folder, tab, t])
+
+      const clearError = useCallback(() => {
+        setStatus((current) => (current.kind === 'error' ? { kind: 'ready', message: '' } : current))
+      }, [])
+
+      const navigate = useCallback((nextFolder) => {
+        setFolder(nextFolder)
+        clearError()
+      }, [clearError])
+
+      /** Jump from a folder card to that folder inside its media type tab. */
+      const openFolder = useCallback((category, folderPath) => {
+        setTab(category)
+        setFolder(folderPath)
+        clearError()
+      }, [clearError])
+
+      const selectTab = useCallback((nextTab) => {
+        setTab(nextTab)
+        setFolder('')
+        clearError()
+      }, [clearError])
+
+      /** Shared POST for folder and move actions, then refresh the library. */
+      const libraryAction = useCallback(async (url, payload, onDone) => {
+        setStatus({ kind: 'saving', message: '' })
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify({ workspace, session, ...payload }),
+          })
+          const body = await response.json().catch(() => null)
+          if (!response.ok || body?.ok === false) throw new Error(String(body?.error ?? `HTTP ${response.status}`))
+          if (typeof onDone === 'function') onDone(body)
+          setStatus({ kind: 'ready', message: '' })
+          await load()
+        } catch (error) {
+          setStatus({ kind: 'error', message: String(error && error.message ? error.message : error) })
+        }
+      }, [load, session, workspace])
+
+      const openMove = useCallback((item) => {
+        setMoveTarget(String(item.folder ?? ''))
+        setNewFolderName('')
+        setMoving(item)
+        clearError()
+      }, [clearError])
+
+      /** Create a folder inside the selected destination and select it for the move. */
+      const createFolderInMove = useCallback(async () => {
+        if (moving === null || newFolderName.trim().length === 0) return
+        const name = newFolderName.trim()
+        await libraryAction('/designer-copilot/library/folder/create', {
+          category: moving.category,
+          parent: moveTarget,
+          name,
+        }, (body) => {
+          const created = body?.folder?.path
+          if (typeof created === 'string') setMoveTarget(created)
+          setNewFolderName('')
         })
-      }, [filteredItems])
+      }, [libraryAction, moving, moveTarget, newFolderName])
+
+      const submitFolderDialog = useCallback(async () => {
+        if (folderDialog === null || folderDialog.name.trim().length === 0) return
+        const name = folderDialog.name.trim()
+        if (folderDialog.mode === 'create') {
+          await libraryAction('/designer-copilot/library/folder/create', { category: tab, parent: folder, name }, () => {
+            setFolderDialog(null)
+          })
+        } else {
+          await libraryAction('/designer-copilot/library/folder/rename', { category: tab, path: folder, name }, (body) => {
+            setFolderDialog(null)
+            const next = body?.folder?.path
+            if (typeof next === 'string') setFolder(next)
+          })
+        }
+      }, [folder, folderDialog, libraryAction, tab])
+
+      const confirmDeleteFolder = useCallback(async () => {
+        if (folderDeleting === null) return
+        const target = folderDeleting.path
+        await libraryAction('/designer-copilot/library/folder/delete', { category: tab, path: target }, () => {
+          setFolderDeleting(null)
+          setFolder(target.includes('/') ? target.slice(0, target.lastIndexOf('/')) : '')
+        })
+      }, [folderDeleting, libraryAction, tab])
+
+      const confirmMove = useCallback(async () => {
+        if (moving === null) return
+        await libraryAction('/designer-copilot/library/move', {
+          category: moving.category,
+          path: moving.path,
+          folder: moveTarget,
+        }, () => {
+          setMoving(null)
+        })
+      }, [libraryAction, moveTarget, moving])
 
       const saveEdit = useCallback(async () => {
         if (editing === null) return
@@ -1899,6 +2134,8 @@ video.dc-card-media { max-height: 360px; }
           thumb,
           h('div', { className: 'dc-lib-name', title: item.name }, item.name),
           item.description.length > 0 && h('div', { className: 'dc-lib-desc' }, item.description),
+          tab === 'all' && String(item.folder ?? '').length > 0
+            && h('div', { className: 'dc-folder-path', title: item.folder }, item.folder),
           h('div', { className: 'dc-lib-actions' },
             h('button', {
               type: 'button',
@@ -1907,6 +2144,13 @@ video.dc-card-media { max-height: 360px; }
               'aria-label': t('libraryEdit'),
               onClick: () => setEditing({ path: item.path, name: item.name, description: item.description, prompt: item.prompt ?? '' }),
             }, h(EditGlyph)),
+            h('button', {
+              type: 'button',
+              className: 'dc-icon-btn',
+              title: t('libraryFolderMove'),
+              'aria-label': `${t('libraryFolderMove')}: ${item.name}`,
+              onClick: () => openMove(item),
+            }, h(FolderGlyph)),
             h('button', {
               type: 'button',
               className: 'dc-icon-btn dc-icon-danger',
@@ -1921,6 +2165,22 @@ video.dc-card-media { max-height: 360px; }
               'aria-label': t('libraryCopy'),
               onClick: () => { void copyPath(item.path) },
             }, h(CopyGlyph))))
+      }
+
+      /** One folder shown as a clickable tile in the grid, next to the media. */
+      const folderTileOf = (category, folderPath, label) => {
+        const leaf = folderPath.split('/').pop() ?? folderPath
+        const text = label ?? leaf
+        return h('button', {
+          key: `folder:${category}:${folderPath}`,
+          type: 'button',
+          className: 'dc-lib-tile dc-folder-tile',
+          title: `${t('libraryOpenFolder')}: ${folderPath}`,
+          'aria-label': `${t('libraryOpenFolder')}: ${folderPath}`,
+          onClick: () => openFolder(category, folderPath),
+        },
+          h('span', { key: 'icon', className: 'dc-folder-icon' }, h(FolderGlyph, { size: 34 })),
+          h('span', { key: 'name', className: 'dc-folder-name', title: folderPath }, text))
       }
 
       const busy = status.kind === 'saving' || status.kind === 'regenerating'
@@ -1998,20 +2258,210 @@ video.dc-card-media { max-height: 360px; }
               'aria-selected': tab === key,
               className: 'dc-tab',
               'data-active': tab === key,
-              onClick: () => setTab(key),
+              onClick: () => selectTab(key),
             }, `${label} (${counts[key] ?? 0})`))),
+        tab !== 'all' && h('div', { key: 'folders', className: 'dc-lib-browser' },
+          h('div', { key: 'head', className: 'dc-folder-head' },
+            h('div', { key: 'crumbs', className: 'dc-crumbs', role: 'navigation', 'aria-label': t('libraryFolderBreadcrumb') },
+              crumbs.flatMap((crumb, index) => [
+                index > 0 && h('span', { key: `sep-${index}`, className: 'dc-crumb-sep', 'aria-hidden': true }, '/'),
+                h('button', {
+                  key: `crumb-${crumb.path}`,
+                  type: 'button',
+                  className: 'dc-crumb',
+                  'data-active': index === crumbs.length - 1,
+                  'aria-current': index === crumbs.length - 1 ? 'page' : undefined,
+                  onClick: () => navigate(crumb.path),
+                }, crumb.label),
+              ])),
+            h('div', { key: 'toolbar', className: 'dc-folder-toolbar' },
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                disabled: busy,
+                onClick: () => { clearError(); setFolderDialog({ mode: 'create', name: '' }) },
+              }, t('libraryFolderNew')),
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                disabled: busy || folder.length === 0,
+                onClick: () => { clearError(); setFolderDialog({ mode: 'rename', name: folder.split('/').pop() ?? '' }) },
+              }, t('libraryFolderRename')),
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                disabled: busy || folder.length === 0,
+                onClick: () => { clearError(); setFolderDeleting({ path: folder, name: folder.split('/').pop() ?? '' }) },
+              }, t('libraryFolderDelete')))),
+          childFolders.length > 0 && h('div', { key: 'children', className: 'dc-folder-children' },
+            childFolders.map((child) => h('button', {
+              key: child.path,
+              type: 'button',
+              className: 'dc-folder-btn',
+              title: child.name,
+              onClick: () => navigate(child.path),
+            }, h(FolderGlyph), h('span', null, child.name))))),
         h('div', { key: 'card', className: 'dc-lib-card' },
           status.kind === 'loading' && h('div', { key: 'loading', className: 'dc-note' }, t('libraryLoading')),
           status.kind === 'error' && h('div', { key: 'error', className: 'dc-error' }, status.message),
-          items !== null && filteredItems.length === 0 && status.kind !== 'loading'
-            && h('div', { key: 'empty', className: 'dc-note' }, t('libraryEmpty')),
-          groups.map(([category, list]) => h('div', { key: category, className: 'dc-lib-section' },
-            h('div', { className: 'dc-lib-section-title' }, `${category} (${list.length})`),
-            h('div', { className: 'dc-lib-grid' }, list.map(tileOf))))),
+          items !== null && status.kind !== 'loading' && (items.length === 0
+            ? h('div', { key: 'empty', className: 'dc-note' }, t('libraryEmpty'))
+            : (tab !== 'all' && filteredItems.length === 0 && childFolders.length === 0
+              && h('div', { key: 'empty-folder', className: 'dc-note' }, t('libraryFolderEmpty')))),
+          tab === 'all'
+            ? allSections.map((section) => h('div', { key: section.category, className: 'dc-lib-section' },
+                h('div', { className: 'dc-lib-section-title' }, `${section.category} (${section.items.length})`),
+                h('div', { className: 'dc-lib-grid' },
+                  section.folders.map((entry) => folderTileOf(section.category, entry, entry)),
+                  section.items.map(tileOf))))
+            : (items !== null && h('div', { key: `section-${tab}`, className: 'dc-lib-section' },
+                h('div', { className: 'dc-lib-section-title' }, `${tab} (${filteredItems.length})`),
+                h('div', { className: 'dc-lib-grid' },
+                  childFolders.map((child) => folderTileOf(tab, child.path, child.name)),
+                  filteredItems.map(tileOf))))),
         notice.length > 0 && h('div', { key: 'notice', className: 'dc-ok' }, notice),
         status.kind === 'saving' && h('div', { key: 'saving', className: 'dc-note' }, t('settingsSaving')),
         status.kind === 'regenerating' && h('div', { key: 'regenerating', className: 'dc-note' },
           `${t('libraryRegenerating')} ${t('libraryRegeneratingNote')}`),
+        // Folder and move dialogs: same window layer as the properties dialog.
+        folderDialog !== null && h('div', { key: 'folder-dialog-layer' },
+          h('div', { key: 'scrim-folder-dialog', className: 'dc-scrim dc-scrim-edit', onClick: () => { if (!busy) setFolderDialog(null) } }),
+          h('div', {
+            key: 'folder-dialog',
+            className: 'dc-dialog dc-dialog-edit',
+            role: 'dialog',
+            'aria-modal': 'true',
+            'aria-label': t(folderDialog.mode === 'create' ? 'libraryFolderNew' : 'libraryFolderRename'),
+            tabIndex: -1,
+          },
+            h('div', { key: 'head', className: 'dc-dialog-head' },
+              h('div', { key: 'titles', className: 'dc-dialog-titles' },
+                h('div', { key: 'title', className: 'dc-dialog-title' }, t(folderDialog.mode === 'create' ? 'libraryFolderNew' : 'libraryFolderRename')),
+                h('div', { key: 'sub', className: 'dc-dialog-sub' }, `${tab}/${folder.length > 0 ? `${folder}/` : ''}`))),
+            h('div', { key: 'body', className: 'dc-dialog-body' },
+              h('label', { key: 'name', className: 'dc-field' },
+                h('span', { key: 'label', className: 'dc-field-label' }, t('libraryFolderName')),
+                h('input', {
+                  className: 'dc-input',
+                  value: folderDialog.name,
+                  autoFocus: true,
+                  disabled: busy,
+                  onChange: (event) => setFolderDialog({ ...folderDialog, name: event.target.value }),
+                  onKeyDown: (event) => {
+                    if (event.key !== 'Enter') return
+                    event.preventDefault()
+                    if (!busy && folderDialog.name.trim().length > 0) void submitFolderDialog()
+                  },
+                })),
+              status.kind === 'error' && h('div', { key: 'dialog-error', className: 'dc-error' }, status.message)),
+            h('div', { key: 'foot', className: 'dc-dialog-foot' },
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                disabled: busy,
+                onClick: () => setFolderDialog(null),
+              }, t('libraryCancel')),
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                'data-primary': true,
+                disabled: busy || folderDialog.name.trim().length === 0,
+                onClick: () => { void submitFolderDialog() },
+              }, t('librarySave'))))),
+        folderDeleting !== null && h('div', { key: 'folder-delete-layer' },
+          h('div', { key: 'scrim-folder-delete', className: 'dc-scrim dc-scrim-edit', onClick: () => { if (!busy) setFolderDeleting(null) } }),
+          h('div', {
+            key: 'folder-delete-dialog',
+            className: 'dc-dialog dc-dialog-edit',
+            role: 'dialog',
+            'aria-modal': 'true',
+            'aria-label': t('libraryFolderDelete'),
+            tabIndex: -1,
+          },
+            h('div', { key: 'head', className: 'dc-dialog-head' },
+              h('div', { key: 'titles', className: 'dc-dialog-titles' },
+                h('div', { key: 'title', className: 'dc-dialog-title' }, t('libraryFolderDelete')),
+                h('div', { key: 'sub', className: 'dc-dialog-sub' }, folderDeleting.name))),
+            h('div', { key: 'body', className: 'dc-dialog-body' },
+              h('div', { key: 'confirm', className: 'dc-note' }, t('libraryFolderDeleteConfirm')),
+              status.kind === 'error' && h('div', { key: 'dialog-error', className: 'dc-error' }, status.message)),
+            h('div', { key: 'foot', className: 'dc-dialog-foot' },
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                disabled: busy,
+                onClick: () => setFolderDeleting(null),
+              }, t('libraryCancel')),
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                'data-primary': true,
+                disabled: busy,
+                onClick: () => { void confirmDeleteFolder() },
+              }, t('libraryDelete'))))),
+        moving !== null && h('div', { key: 'move-layer' },
+          h('div', { key: 'scrim-move', className: 'dc-scrim dc-scrim-edit', onClick: () => { if (!busy) setMoving(null) } }),
+          h('div', {
+            key: 'move-dialog',
+            className: 'dc-dialog dc-dialog-edit',
+            role: 'dialog',
+            'aria-modal': 'true',
+            'aria-label': t('libraryMoveTitle'),
+            tabIndex: -1,
+          },
+            h('div', { key: 'head', className: 'dc-dialog-head' },
+              h('div', { key: 'titles', className: 'dc-dialog-titles' },
+                h('div', { key: 'title', className: 'dc-dialog-title' }, t('libraryMoveTitle')),
+                h('div', { key: 'sub', className: 'dc-dialog-sub' }, moving.name))),
+            h('div', { key: 'body', className: 'dc-dialog-body' },
+              h('label', { key: 'destination', className: 'dc-field' },
+                h('span', { key: 'label', className: 'dc-field-label' }, t('libraryMoveDestination')),
+                h('select', {
+                  className: 'dc-input',
+                  value: moveTarget,
+                  disabled: busy,
+                  onChange: (event) => setMoveTarget(event.target.value),
+                },
+                  h('option', { key: 'root', value: '' }, `${moving.category} (${t('libraryFolderRoot')})`),
+                  (foldersByCategory[moving.category] ?? []).map((entry) => h('option', { key: entry, value: entry }, entry)))),
+              h('div', { key: 'new-folder', className: 'dc-field' },
+                h('span', { key: 'label', className: 'dc-field-label' }, t('libraryMoveNewFolder')),
+                h('div', { key: 'row', className: 'dc-move-new-row' },
+                  h('input', {
+                    className: 'dc-input',
+                    value: newFolderName,
+                    placeholder: t('libraryMoveNewFolderPlaceholder'),
+                    disabled: busy,
+                    onChange: (event) => setNewFolderName(event.target.value),
+                    onKeyDown: (event) => {
+                      if (event.key !== 'Enter') return
+                      event.preventDefault()
+                      if (!busy && newFolderName.trim().length > 0) void createFolderInMove()
+                    },
+                  }),
+                  h('button', {
+                    type: 'button',
+                    className: 'dc-btn',
+                    disabled: busy || newFolderName.trim().length === 0,
+                    onClick: () => { void createFolderInMove() },
+                  }, t('libraryMoveCreate'))),
+                h('div', { key: 'hint', className: 'dc-note' },
+                  `${t('libraryMoveNewInside')}: ${moveTarget.length > 0 ? moveTarget : `${moving.category} (${t('libraryFolderRoot')})`}`)),
+              status.kind === 'error' && h('div', { key: 'dialog-error', className: 'dc-error' }, status.message)),
+            h('div', { key: 'foot', className: 'dc-dialog-foot' },
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                disabled: busy,
+                onClick: () => setMoving(null),
+              }, t('libraryCancel')),
+              h('button', {
+                type: 'button',
+                className: 'dc-btn',
+                'data-primary': true,
+                disabled: busy || moveTarget === String(moving.folder ?? ''),
+                onClick: () => { void confirmMove() },
+              }, t('libraryMoveConfirm'))))),
         // Properties live in their own window, above the library.
         editing !== null && h('div', { key: 'edit-layer' },
           h('div', { key: 'scrim-edit', className: 'dc-scrim dc-scrim-edit', onClick: () => { if (!busy) setEditing(null) } }),

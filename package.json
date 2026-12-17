@@ -34,6 +34,7 @@
     "media.js",
     "planner.js",
     "store.js",
+    "library.js",
     "workflow.js",
     "research.js",
     "browsersearch.js",
@@ -51,7 +52,9 @@
     "icon.svg"
   ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
@@ -59,6 +62,12 @@
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-tool"
       ]
-    }
-  }
+    },
+    "manifestVersion": 1
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
+  },
+  "icon": "./icon.svg"
 }

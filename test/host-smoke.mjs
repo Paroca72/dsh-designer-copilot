@@ -1619,6 +1619,148 @@ const chosenAttached = await workflow.execute({
 }, wfExec)
 assert.equal(chosenAttached.phase, 'media')
 
+// --- Library folders: real directories, manual organization, references ---
+const galleryRoot = path.join(cwd, '.designer-copilot', 'gallery')
+const postLibrary = async (pathName, body) => {
+  const route = routes.find((entry) => entry.path === `/designer-copilot/library/${pathName}`)
+  assert.ok(route, `library route ${pathName} is registered`)
+  const response = await route.resource(new Request(`http://127.0.0.1/designer-copilot/library/${pathName}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ workspace: 'ws_smoke', ...body }),
+  }))
+  return { response, body: await response.json().catch(() => null) }
+}
+const readLibrary = async () => (await libraryRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/library?workspace=ws_smoke',
+))).json()
+
+// Create real folders (including an empty one) inside Images.
+const createdFolder = await postLibrary('folder/create', { category: 'Images', parent: '', name: 'Cliente' })
+assert.equal(createdFolder.response.status, 200, JSON.stringify(createdFolder.body))
+assert.equal(createdFolder.body.folder.path, 'Cliente')
+assert.ok((await fs.stat(path.join(galleryRoot, 'Images', 'Cliente'))).isDirectory(), 'the folder exists on disk')
+const createdNested = await postLibrary('folder/create', { category: 'Images', parent: 'Cliente', name: 'Manuale' })
+assert.equal(createdNested.response.status, 200)
+assert.equal(createdNested.body.folder.path, 'Cliente/Manuale')
+assert.ok((await fs.stat(path.join(galleryRoot, 'Images', 'Cliente', 'Manuale'))).isDirectory())
+const createdEmpty = await postLibrary('folder/create', { category: 'Images', parent: '', name: 'Vuota' })
+assert.equal(createdEmpty.response.status, 200)
+assert.equal((await postLibrary('folder/create', { category: 'Images', parent: '', name: 'Cliente' })).response.status, 409, 'a duplicate folder is refused')
+assert.equal((await postLibrary('folder/create', { category: 'Images', parent: '', name: 'bad/name' })).response.status, 400, 'a slash in a folder name is refused')
+assert.equal((await postLibrary('folder/create', { category: 'Images', parent: '../', name: 'x' })).response.status, 400, 'a parent traversal is refused')
+assert.equal((await postLibrary('folder/create', { category: 'Documents', parent: '', name: 'x' })).response.status, 400, 'an unknown media category is refused')
+
+// Move a linked media file by hand into a nested folder, without its sidecar.
+const linkedSource = path.join(cwd, linkedAsset.path)
+const linkedSidecarBefore = JSON.parse(await fs.readFile(`${linkedSource}.json`, 'utf8'))
+const manualFolder = path.join(galleryRoot, 'Images', 'Cliente', 'Manuale')
+const manualTarget = path.join(manualFolder, path.basename(linkedSource))
+await fs.rename(linkedSource, manualTarget)
+const afterManual = await readLibrary()
+const movedItem = afterManual.items.find((item) => item.path === `.designer-copilot/gallery/Images/Cliente/Manuale/${path.basename(linkedSource)}`)
+assert.ok(movedItem, 'a media file moved by hand is discovered recursively')
+assert.equal(movedItem.folder, 'Cliente/Manuale')
+assert.equal(movedItem.callId, 'call_link', 'the orphan sidecar is re-associated by file name')
+assert.equal(movedItem.name, linkedSidecarBefore.name, 'the moved file keeps its properties through the orphan sidecar')
+assert.ok(afterManual.folders.some((entry) => entry.category === 'Images' && entry.path === 'Cliente'), 'parent folder listed')
+assert.ok(afterManual.folders.some((entry) => entry.category === 'Images' && entry.path === 'Cliente/Manuale'), 'nested folder listed')
+assert.ok(afterManual.folders.some((entry) => entry.category === 'Images' && entry.path === 'Vuota'), 'an empty folder is listed')
+
+// A media file with no sidecar is still listed with fallback properties.
+await fs.writeFile(path.join(galleryRoot, 'Images', 'Vuota', 'manuale.png'), PNG_BYTES)
+const withManualFile = await readLibrary()
+const bareItem = withManualFile.items.find((item) => item.folder === 'Vuota' && item.file === 'manuale.png')
+assert.ok(bareItem, 'a manually copied media file is listed')
+assert.equal(bareItem.name, 'manuale')
+assert.equal(bareItem.mediaType, 'image/png')
+assert.equal(bareItem.bytes, PNG_BYTES.length)
+
+// Editing the moved item heals the orphan sidecar next to the media file.
+const healed = await postLibrary('update', { path: movedItem.path, name: 'Titolo guarito', description: 'Spostato a mano' })
+assert.equal(healed.response.status, 200, JSON.stringify(healed.body))
+assert.ok(await fs.stat(`${manualTarget}.json`), 'the sidecar is healed next to the media file')
+assert.equal((await fs.stat(`${linkedSource}.json`).then(() => true, () => false)), false, 'the old orphan sidecar is removed')
+assert.equal(JSON.parse(await fs.readFile(`${manualTarget}.json`, 'utf8')).name, 'Titolo guarito')
+
+// Handoff resolves the moved media by callId and records its current path.
+const handedLink = await postWorkflow('handoff', { project: linkProject.id })
+assert.equal(handedLink.phase, 'done', JSON.stringify(handedLink))
+const linkedProjectAfter = await readProject(cwd, linkProject.id)
+const linkedHeroAfter = linkedProjectAfter.mediaPlan.assets.find((entry) => entry.id === 'hero')
+assert.equal(linkedHeroAfter.path, movedItem.path, 'the project asset is re-resolved to the moved file')
+assert.equal(linkedHeroAfter.callId, 'call_link', 'the asset keeps the media identity')
+const linkDir = path.join(cwd, '.designer-copilot', 'design', linkProject.id)
+const manifestAfter = JSON.parse(await fs.readFile(path.join(linkDir, 'assets.json'), 'utf8'))
+assert.equal(manifestAfter.assets.find((entry) => entry.id === 'hero').path, movedItem.path)
+assert.ok((await fs.readFile(path.join(linkDir, 'BRIEF.md'), 'utf8')).includes(movedItem.path), 'the build brief names the moved path')
+
+// Renaming the folder from the panel moves it on disk and updates references.
+const renamedFolder = await postLibrary('folder/rename', { category: 'Images', path: 'Cliente/Manuale', name: 'Archivio' })
+assert.equal(renamedFolder.response.status, 200, JSON.stringify(renamedFolder.body))
+assert.equal(renamedFolder.body.folder.path, 'Cliente/Archivio')
+assert.equal(await fs.stat(path.join(galleryRoot, 'Images', 'Cliente', 'Manuale')).then(() => true, () => false), false, 'the old folder is gone')
+const renamedPath = movedItem.path.replace('Cliente/Manuale', 'Cliente/Archivio')
+assert.ok(await fs.stat(path.join(cwd, renamedPath)), 'the media file moved with its folder')
+const renamedProject = await readProject(cwd, linkProject.id)
+assert.equal(renamedProject.mediaPlan.assets.find((entry) => entry.id === 'hero').path, renamedPath, 'workflow.json follows the rename')
+const manifestRenamed = JSON.parse(await fs.readFile(path.join(linkDir, 'assets.json'), 'utf8'))
+assert.equal(manifestRenamed.assets.find((entry) => entry.id === 'hero').path, renamedPath, 'assets.json follows the rename')
+const briefRenamed = await fs.readFile(path.join(linkDir, 'BRIEF.md'), 'utf8')
+assert.ok(briefRenamed.includes(renamedPath) && !briefRenamed.includes(movedItem.path), 'BRIEF.md follows the rename')
+assert.equal((await postLibrary('folder/delete', { category: 'Images', path: 'Cliente/Archivio' })).response.status, 409, 'a non-empty folder is not deleted')
+assert.equal((await postLibrary('folder/rename', { category: 'Images', path: 'Cliente/Archivio', name: 'Archivio' })).response.status, 200, 'renaming to the same name is a no-op')
+
+// Moving one media item from the panel moves media and sidecar together.
+const movedName = path.basename(movedItem.path)
+const blockedTarget = path.join(galleryRoot, 'Images', 'Vuota', movedName)
+await fs.writeFile(blockedTarget, PNG_BYTES)
+const collided = await postLibrary('move', { category: 'Images', path: renamedPath, folder: 'Vuota' })
+assert.equal(collided.response.status, 409, 'a destination collision is refused')
+assert.ok(await fs.stat(path.join(cwd, renamedPath)), 'the refused move leaves the source in place')
+await fs.rm(blockedTarget, { force: true })
+const movedByPanel = await postLibrary('move', { category: 'Images', path: renamedPath, folder: 'Vuota' })
+assert.equal(movedByPanel.response.status, 200, JSON.stringify(movedByPanel.body))
+assert.equal(movedByPanel.body.path, `.designer-copilot/gallery/Images/Vuota/${movedName}`)
+assert.ok(await fs.stat(path.join(galleryRoot, 'Images', 'Vuota', movedName)))
+assert.ok(await fs.stat(path.join(galleryRoot, 'Images', 'Vuota', `${movedName}.json`)), 'the sidecar moved with its media')
+assert.equal(await fs.stat(path.join(galleryRoot, 'Images', 'Cliente', 'Archivio', movedName)).then(() => true, () => false), false)
+const movedProject = await readProject(cwd, linkProject.id)
+assert.equal(movedProject.mediaPlan.assets.find((entry) => entry.id === 'hero').path, movedByPanel.body.path, 'workflow.json follows the item move')
+assert.equal(await fs.stat(path.join(galleryRoot, 'Images', 'Cliente', 'Archivio')).then(() => true, () => false), true, 'the emptied folder stays on disk')
+assert.equal((await postLibrary('folder/delete', { category: 'Images', path: 'Cliente/Archivio' })).response.status, 200, 'an empty folder is deleted')
+assert.equal(await fs.stat(path.join(galleryRoot, 'Images', 'Cliente', 'Archivio')).then(() => true, () => false), false)
+
+// Cross-type and path-traversal moves are refused; nested bytes are served.
+const audioItemForMove = (await readLibrary()).items.find((item) => item.category === 'Audio' && item.folder === '')
+assert.ok(audioItemForMove, 'an approved audio item is available')
+assert.equal((await postLibrary('move', { category: 'Images', path: audioItemForMove.path, folder: '' })).response.status, 400, 'a media item cannot be moved from another type')
+assert.equal((await postLibrary('move', { category: 'Images', path: movedByPanel.body.path, folder: '../' })).response.status, 400, 'a folder traversal is refused')
+const nestedFile = await libraryFileRoute.resource(new Request(
+  `http://127.0.0.1/designer-copilot/library/file?workspace=ws_smoke&path=${encodeURIComponent(movedByPanel.body.path)}`,
+))
+assert.equal(nestedFile.status, 200, 'a nested media file is served')
+const nestedRegen = await regenerateRoute.resource(new Request('http://127.0.0.1/designer-copilot/library/regenerate', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ workspace: 'ws_smoke', path: movedByPanel.body.path, prompt: 'regenerated in a folder' }),
+}))
+assert.equal(nestedRegen.status, 200, 'regeneration works inside a folder')
+const nestedRegenBody = await nestedRegen.json()
+assert.equal(nestedRegenBody.path, movedByPanel.body.path, 'regeneration keeps the item in its folder')
+assert.ok(await fs.stat(path.join(galleryRoot, 'Images', 'Vuota', movedName)))
+const nestedDelete = await libraryDeleteRoute.resource(new Request('http://127.0.0.1/designer-copilot/library/delete', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ workspace: 'ws_smoke', path: movedByPanel.body.path }),
+}))
+assert.equal(nestedDelete.status, 200, 'delete works inside a folder')
+assert.equal(await fs.stat(path.join(galleryRoot, 'Images', 'Vuota', movedName)).then(() => true, () => false), false)
+assert.equal(await fs.stat(path.join(galleryRoot, 'Images', 'Vuota', `${movedName}.json`)).then(() => true, () => false), false, 'delete removes the sidecar too')
+const afterNestedDelete = await readLibrary()
+assert.equal(afterNestedDelete.items.some((item) => item.path === movedByPanel.body.path), false)
+assert.ok(afterNestedDelete.folders.some((entry) => entry.category === 'Images' && entry.path === 'Vuota'), 'empty folders survive after their media are deleted')
+
 await fs.rm(cwd, { recursive: true, force: true })
 await fs.rm(home, { recursive: true, force: true })
 console.log('host smoke: ok')

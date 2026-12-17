@@ -82,6 +82,9 @@ function normalizeAsset(raw, index) {
     path: typeof raw?.path === 'string' && raw.path.length > 0 ? raw.path : null,
     width: Number.isFinite(raw?.width) ? raw.width : null,
     height: Number.isFinite(raw?.height) ? raw.height : null,
+    // Identity of the approved media item, so a later handoff can find it
+    // even after the user reorganized the library folders on disk.
+    ...(typeof raw?.callId === 'string' && raw.callId.length > 0 ? { callId: raw.callId } : {}),
   }
 }
 

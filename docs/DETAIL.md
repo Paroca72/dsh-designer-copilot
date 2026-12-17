@@ -119,22 +119,40 @@ attachment store, which is immutable and exposes no deletion. Deletion happens:
 
 ```
 <workspace>/.designer-copilot/gallery/Images/<timestamp>-<slug>-<callId>.png
+<workspace>/.designer-copilot/gallery/Images/<folder>/<subfolder>/<timestamp>-<slug>-<callId>.png
 <workspace>/.designer-copilot/gallery/Audio/<timestamp>-<slug>-<callId>.mp3
-<workspace>/.designer-copilot/gallery/Video/<timestamp>-<slug>-<callId>.mp4
+<workspace>/.designer-copilot/gallery/Video/<folder>/<timestamp>-<slug>-<callId>.mp4
 ```
 
-The library has exactly three media folders — **Images**, **Audio**, **Video** —
-so a workspace can find its media by kind. Files approved under the old
-per-tool folders (`image`, `speech`, `video`) are moved into them once, the
-first time the library is read or written; the migration is idempotent.
+The library has exactly three top-level media folders — **Images**, **Audio**,
+**Video** — and each one has its own tree of real subfolders, so a workspace can
+find its media by kind and organize it by theme, client, or project. Files
+approved under the old per-tool folders (`image`, `speech`, `video`) are moved
+into them once, the first time the library is read or written; the migration is
+idempotent. Newly approved media land in the root of their type folder.
 
-The folder is the media kind of the approved item. Each file
-carries a `.json` sidecar with the title and description assigned at creation,
+Each file carries a `.json` sidecar with the title and description assigned at creation,
 the prompt sent to the model, the original brief, the destination context, the
 plan that chose the settings, the model that produced it, the protocol used,
 media type, dimensions, byte size, and the approval time.
 Add the directory to `.gitignore` if the gallery should stay out of version
 control.
+
+Discovery is recursive: media files are the source of truth, every directory
+inside a type (empty folders included) is listed, and the sidecar next to a
+media file supplies its properties. A media file moved by hand without its
+sidecar still appears, and the unique orphan sidecar with the same file name in
+the same type tree is re-associated with it (the next edit or move heals the
+sidecar next to the media). A media file renamed by hand has no matching
+sidecar: it stays visible with a title from its file name and empty properties.
+
+Design project references keep up with the folders: an approved workflow asset
+records the media `callId` next to its workspace-relative path. Folder renames
+and media moves made from the panel rewrite matching paths in `workflow.json`, in
+the project `assets.json`, and in `BRIEF.md` for every project; a handoff
+resolves an asset whose stored path no longer exists by looking up the item with
+the same `callId`. A handoff manifest that was already delivered is a snapshot:
+after a manual reorganization run the handoff again to refresh its paths.
 
 The library is resolved from the **workspace** a Session belongs to, not from
 its working directory: a Session started inside a subdirectory still approves
@@ -148,12 +166,21 @@ header and opens the library as a page of DSH's **native right Sidebar** (one
 tab, `ctx.sidebarRightTabs` + `ctx.sidebarRight`); the workspace menu entry, and
 any runtime without that service, opens the same view in a dialog instead. The
 page shows **All / Images / Audio / Video** tabs above a bordered card with a
-minimum height that scrolls when it holds more items than fit, and per item
-three icon-only actions:
+minimum height that scrolls when it holds more items than fit. The **All** tab
+shows each media type's folders as clickable folder tiles next to its media; a
+type tab shows a breadcrumb, the **New folder / Rename folder / Delete folder**
+toolbar (delete only accepts an empty folder), and the child folders (including
+empty ones) as clickable folder tiles in the grid before the media directly
+inside the current folder. Clicking a folder tile opens that folder (switching
+to its type tab from All). Per media item the icon-only actions are:
 
 - **Edit** (pencil) opens a properties window with the title, the description,
   the **editable prompt** that produced the item, and the workspace-relative
   path, saved into the sidecar;
+- **Move** (folder) opens a destination picker limited to folders of the same
+  type, can create a new folder on the fly inside the selected destination
+  (updating the picks in place), and moves the media file and its sidecar
+  together on disk;
 - **Regenerate** (in the same window) re-runs the generation with the edited
   prompt, reusing the item's stored model and plan settings so the new take
   keeps the destination (size, shape, duration, voice); the bytes are staged
@@ -164,12 +191,16 @@ three icon-only actions:
   confirmation;
 - **Copy path** (sheets) copies the workspace-relative path.
 
-It is backed by the loopback routes `GET /designer-copilot/library`,
+It is backed by the loopback routes `GET /designer-copilot/library` (items carry
+their `folder` and the response carries the `folders` list),
 `GET /designer-copilot/library/file`, `POST /designer-copilot/library/update`,
-`POST /designer-copilot/library/regenerate` and
-`POST /designer-copilot/library/delete`; the header entry passes only its
+`POST /designer-copilot/library/regenerate`, `POST /designer-copilot/library/delete`,
+`POST /designer-copilot/library/move` and
+`POST /designer-copilot/library/folder/create|rename|delete`; the header entry passes only its
 `session`, which the Host resolves to that Session's workspace, while every path
-is validated against the workspace library root. `POST /designer-copilot/library/open`
+is validated against the workspace library root. Folder operations refuse invalid
+names, traversal, unknown types, name collisions and non-empty folder deletion
+(409); a move never overwrites an existing file or sidecar. `POST /designer-copilot/library/open`
 opens one validated library file with the OS default application. `GET /designer-copilot/pending`
 lists the unapproved calls of one Session (used by the Media panel section and
 the header badge), and `/designer-copilot/media` serves their bytes until the
@@ -303,6 +334,10 @@ resolved against the project directory.
   The title and description stay as they are unless edited in the same window.
 - Video regeneration holds the browser request open for the length of the job
   (up to 12 minutes); image and speech regeneration finish in seconds.
+- A media file renamed by hand loses its sidecar association (its metadata is
+  not inferred); move or rename it from the panel to keep properties and project
+  references in step. An `assets.json` already generated by a handoff is a
+  snapshot and is refreshed only by running the handoff again.
 - No seed is recorded: the plugin never sends one and the provider does not
   return the seed it used, so an item cannot be reproduced bit-for-bit from its
   sidecar; regenerating with the same prompt is the supported path.

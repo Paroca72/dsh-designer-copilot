@@ -52,6 +52,18 @@ import {
   tempRootOf,
   writeCall,
 } from './store.js'
+import {
+  CASE_INSENSITIVE_FS,
+  LIBRARY_FOLDERS,
+  LibraryError,
+  MIME_BY_EXTENSION,
+  createFolder,
+  deleteFolder,
+  moveItem,
+  renameFolder,
+  scanLibrary,
+  sidecarFor,
+} from './library.js'
 
 /** Stable Loader identity. */
 export const name = 'designer-copilot'
@@ -174,24 +186,6 @@ function sleep(ms, signal) {
   })
 }
 
-/** Media container by file extension, shared by the gallery and the byte route. */
-const MIME_BY_EXTENSION = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  webp: 'image/webp',
-  gif: 'image/gif',
-  mp3: 'audio/mpeg',
-  wav: 'audio/wav',
-  pcm: 'audio/L16',
-  opus: 'audio/ogg',
-  aac: 'audio/aac',
-  flac: 'audio/flac',
-  mp4: 'video/mp4',
-  webm: 'video/webm',
-  mov: 'video/quicktime',
-}
-
 /** Gallery file extension: the stored name wins, then the media subtype. */
 function extensionOf(ref) {
   const fromName = /\.([a-z0-9]+)$/i.exec(String(ref?.name ?? ''))
@@ -252,9 +246,6 @@ function imageDimensions(data, mediaType) {
   return null
 }
 
-/** The three media folders of a library, in the order the panel shows them. */
-const LIBRARY_FOLDERS = ['Images', 'Audio', 'Video']
-
 /** Folder of the tool that produces one media kind. */
 const TOOL_CATEGORY = {
   image_generate: 'Images',
@@ -277,9 +268,6 @@ function folderOf(mediaType) {
 function categoryOf(tool, mediaType) {
   return TOOL_CATEGORY[String(tool ?? '')] ?? folderOf(mediaType)
 }
-
-/** Folders differ only by case on Windows and macOS. */
-const CASE_INSENSITIVE_FS = process.platform === 'win32' || process.platform === 'darwin'
 
 /**
  * Create the three media folders and move anything still living in the old
@@ -810,13 +798,35 @@ export function apply(ctx, config) {
     }
     const direction = project.directions.find((entry) => entry.id === project.chosenDirection) ?? null
     const research = await readFileOrEmpty(path.join(projectDirOf(root, project.id), 'research.md'))
+    // A media file may have been reorganized on disk after approval: keep the
+    // stored path when it still exists, otherwise find the item by callId.
+    const scanned = await scanLibrary(root, path.join(root, galleryDir))
+    const rootAbs = path.resolve(root)
+    const assets = []
+    for (const asset of project.mediaPlan.assets) {
+      let current = asset.path
+      let exists = false
+      if (typeof asset.path === 'string' && asset.path.length > 0) {
+        const target = path.resolve(rootAbs, asset.path)
+        if (target.startsWith(rootAbs + path.sep)) {
+          try { exists = (await fs.stat(target)).isFile() } catch { exists = false }
+        }
+      }
+      if (!exists && typeof asset.callId === 'string' && asset.callId.length > 0) {
+        const matches = scanned.items.filter((item) => item.callId === asset.callId)
+        const hit = matches.find((item) => item.path === asset.path) ?? matches[0]
+        if (hit !== undefined) current = hit.path
+      }
+      if (current !== asset.path) await updateAsset(root, project.id, asset.id, { path: current })
+      assets.push({ ...asset, path: current })
+    }
     const result = await writeHandoff({
       root,
       projectId: project.id,
       project,
       research,
       direction,
-      assets: project.mediaPlan.assets,
+      assets,
       complete: media.complete,
       signal,
     })
@@ -890,57 +900,78 @@ export function apply(ctx, config) {
 
   /** Every approved item of one library, newest first. */
   const libraryItemsOf = async (root, dir) => {
-    const items = []
-    let categories = []
-    try {
-      categories = await fs.readdir(dir, { withFileTypes: true })
-    } catch {
-      return items
-    }
-    for (const entry of categories) {
-      if (!entry.isDirectory()) continue
-      const targetDir = path.join(dir, entry.name)
-      let files = []
-      try {
-        files = await fs.readdir(targetDir)
-      } catch {
-        continue
-      }
-      for (const file of files) {
-        if (!file.endsWith('.json')) continue
-        const mediaName = file.slice(0, -'.json'.length)
-        try {
-          const sidecar = JSON.parse(await fs.readFile(path.join(targetDir, file), 'utf8'))
-          const mediaPath = path.join(targetDir, mediaName)
-          items.push({
-            path: path.relative(root, mediaPath).split(path.sep).join('/'),
-            file: mediaName,
-            category: entry.name,
-            name: typeof sidecar?.name === 'string' ? sidecar.name : mediaName,
-            description: typeof sidecar?.description === 'string' ? sidecar.description : '',
-            prompt: typeof sidecar?.prompt === 'string' ? sidecar.prompt : '',
-            brief: typeof sidecar?.brief === 'string' ? sidecar.brief : '',
-            context: typeof sidecar?.context === 'string' ? sidecar.context : '',
-            plan: sidecar?.plan !== null && typeof sidecar?.plan === 'object' ? sidecar.plan : null,
-            mediaType: typeof sidecar?.mediaType === 'string'
-              ? sidecar.mediaType
-              : (MIME_BY_EXTENSION[String(mediaName).split('.').pop()?.toLowerCase() ?? ''] ?? ''),
-            bytes: Number.isFinite(sidecar?.bytes) ? sidecar.bytes : 0,
-            width: Number.isFinite(sidecar?.width) ? sidecar.width : null,
-            height: Number.isFinite(sidecar?.height) ? sidecar.height : null,
-            createdAt: typeof sidecar?.createdAt === 'string' ? sidecar.createdAt : null,
-            rev: typeof sidecar?.regeneratedAt === 'string' && sidecar.regeneratedAt.length > 0
-              ? sidecar.regeneratedAt
-              : (typeof sidecar?.createdAt === 'string' ? sidecar.createdAt : ''),
-            callId: typeof sidecar?.callId === 'string' ? sidecar.callId : '',
-          })
-        } catch {
-          // A broken sidecar is not a library item.
-        }
-      }
-    }
-    items.sort((left, right) => String(right.createdAt ?? '').localeCompare(String(left.createdAt ?? '')))
+    const { items } = await scanLibrary(root, dir)
     return items
+  }
+
+  /** The media category (Images, Audio, Video) of one validated library path. */
+  const libraryCategoryOf = (dir, target) => {
+    const relative = path.relative(path.resolve(dir), path.resolve(target))
+    if (relative.startsWith('..') || path.isAbsolute(relative)) return ''
+    const first = relative.split(path.sep)[0]
+    return LIBRARY_FOLDERS.includes(first) ? first : ''
+  }
+
+  /** Workspace-relative path with forward slashes. */
+  const workspaceRelative = (root, target) => path.relative(root, target).split(path.sep).join('/')
+
+  /** Replace one library path prefix inside a project-generated string. */
+  const replaceAssetPath = (value, oldPrefix, newPrefix) => {
+    if (typeof value !== 'string') return value
+    if (value === oldPrefix) return newPrefix
+    if (value.startsWith(oldPrefix + '/')) return newPrefix + value.slice(oldPrefix.length)
+    return value
+  }
+
+  /**
+   * Keep the paths recorded by design projects in step with a library move or
+   * rename done from the panel: workflow.json, assets.json, and BRIEF.md.
+   */
+  const rewriteProjectReferences = async (root, oldPrefix, newPrefix) => {
+    if (oldPrefix.length === 0 || oldPrefix === newPrefix) return
+    let projects = []
+    try {
+      projects = await listProjects(root)
+    } catch {
+      return
+    }
+    const escaped = oldPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const pattern = new RegExp(`${escaped}(?=/|\\s|\\||$|[)\"'>])`, 'g')
+    for (const project of projects) {
+      let changed = false
+      for (const asset of project.mediaPlan?.assets ?? []) {
+        const next = replaceAssetPath(asset.path, oldPrefix, newPrefix)
+        if (next === asset.path) continue
+        await updateAsset(root, project.id, asset.id, { path: next })
+        changed = true
+      }
+      if (!changed) continue
+      const projectDir = projectDirOf(root, project.id)
+      try {
+        const manifestPath = path.join(projectDir, 'assets.json')
+        const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
+        if (Array.isArray(manifest?.assets)) {
+          let dirty = false
+          manifest.assets = manifest.assets.map((asset) => {
+            const next = replaceAssetPath(asset?.path, oldPrefix, newPrefix)
+            if (next === asset?.path) return asset
+            dirty = true
+            return { ...asset, path: next }
+          })
+          if (dirty) await fs.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
+        }
+      } catch {
+        // No handoff manifest yet: nothing to update.
+      }
+      try {
+        const briefPath = path.join(projectDir, 'BRIEF.md')
+        const brief = await fs.readFile(briefPath, 'utf8')
+        const next = brief.replace(pattern, newPrefix)
+        if (next !== brief) await fs.writeFile(briefPath, next, 'utf8')
+      } catch {
+        // No build brief yet: nothing to update.
+      }
+    }
   }
 
   /**
@@ -2233,6 +2264,7 @@ export function apply(ctx, config) {
               await updateAsset(root, projectId, assetId, {
                 status: 'approved',
                 path: linked.path,
+                callId,
                 ...(linked.width === null ? {} : { width: linked.width }),
                 ...(linked.height === null ? {} : { height: linked.height }),
               })
@@ -2647,11 +2679,74 @@ export function apply(ctx, config) {
         sessionId: url.searchParams.get('session') ?? '',
       })
       if (library === null) return reply({ error: 'unknown workspace' }, 404)
+      const { items, folders } = await scanLibrary(library.root, library.dir)
       return reply({
         workspace: library.workspace?.id ?? '',
         title: String(library.workspace?.title ?? ''),
-        items: await libraryItemsOf(library.root, library.dir),
+        items,
+        folders,
       })
+    })
+    // Folder management and media moves act on the real directories inside
+    // one media category. The library module validates every path; errors
+    // carry the HTTP status the panel displays.
+    const libraryFolderAction = async (request, action) => {
+      if (request.method !== 'POST') return new Response('method not allowed', { status: 405 })
+      let body = null
+      try {
+        body = await readJsonBody(request)
+      } catch (error) {
+        return reply({ error: String(error && error.message ? error.message : error) }, 400)
+      }
+      const library = await libraryFor({ workspaceId: body.workspace, sessionId: body.session })
+      if (library === null) return reply({ error: 'unknown workspace' }, 404)
+      const category = String(body.category ?? '')
+      try {
+        if (action === 'create') {
+          const folder = await createFolder(library.dir, category, body.parent ?? '', body.name)
+          return reply({ ok: true, folder })
+        }
+        if (action === 'rename') {
+          const result = await renameFolder(library.dir, category, body.path, body.name)
+          if (result.moved) {
+            const oldPrefix = workspaceRelative(library.root, path.join(library.dir, category, result.from))
+            const newPrefix = workspaceRelative(library.root, path.join(library.dir, category, result.path))
+            await rewriteProjectReferences(library.root, oldPrefix, newPrefix)
+          }
+          return reply({ ok: true, from: result.from, moved: result.moved, folder: { category, path: result.path } })
+        }
+        const result = await deleteFolder(library.dir, category, body.path)
+        return reply({ ok: true, folder: result })
+      } catch (error) {
+        if (error instanceof LibraryError) return reply({ error: error.message }, error.status)
+        return reply({ error: String(error && error.message ? error.message : error) }, 500)
+      }
+    }
+    add('/designer-copilot/library/folder/create', (request) => libraryFolderAction(request, 'create'))
+    add('/designer-copilot/library/folder/rename', (request) => libraryFolderAction(request, 'rename'))
+    add('/designer-copilot/library/folder/delete', (request) => libraryFolderAction(request, 'delete'))
+    add('/designer-copilot/library/move', async (request) => {
+      if (request.method !== 'POST') return new Response('method not allowed', { status: 405 })
+      let body = null
+      try {
+        body = await readJsonBody(request)
+      } catch (error) {
+        return reply({ error: String(error && error.message ? error.message : error) }, 400)
+      }
+      const library = await libraryFor({ workspaceId: body.workspace, sessionId: body.session })
+      if (library === null) return reply({ error: 'unknown workspace' }, 404)
+      try {
+        const result = await moveItem(library.root, library.dir, {
+          category: String(body.category ?? ''),
+          path: body.path,
+          folder: body.folder ?? '',
+        })
+        if (result.moved) await rewriteProjectReferences(library.root, result.from, result.to)
+        return reply({ ok: true, from: result.from, path: result.to, moved: result.moved })
+      } catch (error) {
+        if (error instanceof LibraryError) return reply({ error: error.message }, error.status)
+        return reply({ error: String(error && error.message ? error.message : error) }, 500)
+      }
     })
     add('/designer-copilot/library/file', async (request) => {
       const url = new URL(request.url, 'http://127.0.0.1')
@@ -2742,9 +2837,12 @@ export function apply(ctx, config) {
       if (library === null) return reply({ error: 'unknown workspace' }, 404)
       const target = libraryPathOf(library.root, library.dir, body.path)
       if (target === null || target.endsWith('.json')) return reply({ error: 'bad path' }, 400)
+      const category = libraryCategoryOf(library.dir, target)
+      if (category === '') return reply({ error: 'bad path' }, 400)
+      const sidecarPath = await sidecarFor(target, path.join(library.dir, category))
       let sidecar = null
       try {
-        sidecar = JSON.parse(await fs.readFile(`${target}.json`, 'utf8'))
+        sidecar = JSON.parse(await fs.readFile(sidecarPath ?? `${target}.json`, 'utf8'))
       } catch {
         return reply({ error: 'not found' }, 404)
       }
@@ -2758,6 +2856,9 @@ export function apply(ctx, config) {
         : String(sidecar?.prompt ?? '')
       const updated = { ...sidecar, name, description, prompt }
       await fs.writeFile(`${target}.json`, `${JSON.stringify(updated, null, 2)}\n`, 'utf8')
+      if (sidecarPath !== null && path.resolve(sidecarPath) !== path.resolve(`${target}.json`)) {
+        await fs.rm(sidecarPath, { force: true }).catch(() => {})
+      }
       return reply({ ok: true, path: String(body.path), name, description, prompt })
     })
     // Regenerate one approved item from an edited prompt. The stored model and
@@ -2775,16 +2876,19 @@ export function apply(ctx, config) {
       if (library === null) return reply({ error: 'unknown workspace' }, 404)
       const target = libraryPathOf(library.root, library.dir, body.path)
       if (target === null || target.endsWith('.json')) return reply({ error: 'bad path' }, 400)
+      const topCategory = libraryCategoryOf(library.dir, target)
+      if (topCategory === '') return reply({ error: 'bad path' }, 400)
+      const sidecarPath = await sidecarFor(target, path.join(library.dir, topCategory))
       let sidecar = null
       try {
-        sidecar = JSON.parse(await fs.readFile(`${target}.json`, 'utf8'))
+        sidecar = JSON.parse(await fs.readFile(sidecarPath ?? `${target}.json`, 'utf8'))
       } catch {
         return reply({ error: 'not found' }, 404)
       }
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 8000) : ''
       if (prompt.length === 0) return reply({ error: 'prompt is required' }, 400)
       const mediaType = String(sidecar?.mediaType ?? '')
-      const folder = path.basename(path.dirname(target))
+      const folder = topCategory
       const category = mediaType.startsWith('video/') || folder === 'Video'
         ? 'video'
         : (mediaType.startsWith('audio/') || folder === 'Audio' ? 'speech' : 'image')
@@ -2865,6 +2969,9 @@ export function apply(ctx, config) {
             : {}),
         }
         await fs.writeFile(`${target}.json`, `${JSON.stringify(updated, null, 2)}\n`, 'utf8')
+        if (sidecarPath !== null && path.resolve(sidecarPath) !== path.resolve(`${target}.json`)) {
+          await fs.rm(sidecarPath, { force: true }).catch(() => {})
+        }
         return reply({
           ok: true,
           path: String(body.path),
@@ -2890,9 +2997,12 @@ export function apply(ctx, config) {
       if (library === null) return reply({ error: 'unknown workspace' }, 404)
       const target = libraryPathOf(library.root, library.dir, body.path)
       if (target === null || target.endsWith('.json')) return reply({ error: 'bad path' }, 400)
+      const category = libraryCategoryOf(library.dir, target)
+      if (category === '') return reply({ error: 'bad path' }, 400)
       try {
+        const sidecarPath = await sidecarFor(target, path.join(library.dir, category))
         await fs.rm(target, { force: true })
-        await fs.rm(`${target}.json`, { force: true })
+        await fs.rm(sidecarPath ?? `${target}.json`, { force: true })
       } catch (error) {
         return reply({ error: String(error && error.message ? error.message : error) }, 500)
       }
