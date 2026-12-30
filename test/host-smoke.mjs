@@ -175,11 +175,20 @@ const session = { id: 'session_smoke' }
 const bulkSession = { id: 'session_bulk' }
 const workspace = {
   id: 'ws_smoke',
-  path: cwd,
   title: 'Smoke workspace',
+  defaultEnvironmentId: 'env_smoke',
   createdAt: '',
   updatedAt: '',
   sessionIds: [session.id],
+}
+const legacyWorkspace = {
+  id: 'ws_legacy',
+  title: 'Earlier workspace',
+  // Before DSH 0.4 a Workspace stored its directory directly.
+  path: cwd,
+  createdAt: '',
+  updatedAt: '',
+  sessionIds: [],
 }
 let sessionDirectory = cwd
 const ctx = {
@@ -364,9 +373,14 @@ const ctx = {
     }
     if (service === 'workspaceRegistry') {
       return {
-        get: (id) => (id === workspace.id ? workspace : undefined),
+        get: (id) => (id === workspace.id ? workspace : (id === legacyWorkspace.id ? legacyWorkspace : undefined)),
         list: () => [workspace],
-        resolveByPath: async (target) => (target === workspace.path ? workspace : undefined),
+        resolveByPath: async (target) => (target === cwd ? workspace : undefined),
+        // DSH 0.4: Workspace.path is gone; its default environment owns the
+        // directories and the first is the shared project root.
+        environments: {
+          mainDirectory: (id) => (id === workspace.defaultEnvironmentId ? cwd : undefined),
+        },
       }
     }
     if (service === 'configEditor') {
@@ -1183,6 +1197,18 @@ assert.deepEqual(
   sessionLibrary.items.map((item) => item.path).sort(),
   libraryBody.items.map((item) => item.path).sort(),
   'the Session-scoped library is the workspace library',
+)
+// Pre-0.4 workspaces still carry their directory on the record itself.
+const legacyLibraryResponse = await libraryRoute.resource(new Request(
+  'http://127.0.0.1/designer-copilot/library?workspace=ws_legacy',
+))
+assert.equal(legacyLibraryResponse.status, 200)
+const legacyLibrary = await legacyLibraryResponse.json()
+assert.equal(legacyLibrary.workspace, 'ws_legacy')
+assert.deepEqual(
+  legacyLibrary.items.map((item) => item.path).sort(),
+  libraryBody.items.map((item) => item.path).sort(),
+  'a pre-0.4 workspace still resolves its library',
 )
 const imageItem = libraryBody.items.find((item) => item.prompt === 'ENRICHED IMAGE: a neon storefront at night')
 assert.ok(imageItem, 'the approved image is in the library')

@@ -1,6 +1,6 @@
 {
   "name": "@local/designer-copilot",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "Design assistant for DeepSeek Harness: destination-aware media tools, an approval library with regeneration, and a guided website, app, and PDF workflow from research to a build brief.",
   "license": "MIT",
@@ -67,7 +67,7 @@
   },
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
+    "dsh": ">=0.2.2-rc.1 <0.4.0-0 || ^0.4.0-rc.2"
   },
   "icon": "./icon.svg"
 }

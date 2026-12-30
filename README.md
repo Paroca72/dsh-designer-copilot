@@ -88,7 +88,7 @@ The PDF run went all the way into the deliverable: 24 pages at **216 × 303 mm**
 
 ## Install
 
-Requires a DeepSeek Harness build with plugin support (a `dsh.bundle` manifest is declared).
+Requires a DeepSeek Harness build with plugin support (a `dsh.bundle` manifest is declared). This release supports DSH **0.4.0-rc.2** as well as the earlier 0.2.2-rc.1–0.3 line declared in `engines.dsh`.
 
 ```sh
 dsh plugin --profile <your-profile> add github:Paroca72/dsh-designer-copilot

@@ -841,6 +841,28 @@ export function apply(ctx, config) {
   }
 
   /**
+   * Main directory of a Workspace, on DSH 0.4 and on earlier releases.
+   *
+   * DSH 0.4 removed `Workspace.path`: a Workspace now owns a saved
+   * environment and names it with `defaultEnvironmentId`. Its first directory
+   * is still the shared project root the media library belongs to. Earlier
+   * releases keep that directory directly on the Workspace.
+   */
+  const workspaceDirectoryOf = (registry, workspace) => {
+    const environments = registry?.environments
+    const id = workspace?.defaultEnvironmentId
+    if (typeof environments?.mainDirectory === 'function' && typeof id === 'string' && id.length > 0) {
+      try {
+        const directory = environments.mainDirectory(id)
+        if (typeof directory === 'string' && directory.length > 0) return directory
+      } catch {
+        // Fall through to the directory stored by an earlier DSH release.
+      }
+    }
+    return typeof workspace?.path === 'string' ? workspace.path : ''
+  }
+
+  /**
    * The workspace a Session belongs to, so the media library is shared by
    * every Session of that workspace even when a Session's directory is a
    * subdirectory of it. Falls back to the Session directory when the
@@ -852,14 +874,16 @@ export function apply(ctx, config) {
     try {
       if (typeof registry.resolveByPath === 'function') {
         const exact = await registry.resolveByPath(cwd)
-        if (exact !== undefined && exact !== null) return exact.path
+        const directory = workspaceDirectoryOf(registry, exact)
+        if (directory.length > 0) return directory
       }
       const list = typeof registry.list === 'function' ? registry.list() : []
       const normalized = path.resolve(cwd)
       let best = null
       for (const workspace of Array.isArray(list) ? list : []) {
-        const root = path.resolve(String(workspace?.path ?? ''))
-        if (root.length === 0) continue
+        const directory = workspaceDirectoryOf(registry, workspace)
+        if (directory.length === 0) continue
+        const root = path.resolve(directory)
         if (normalized === root || normalized.startsWith(root + path.sep)) {
           if (best === null || root.length > best.length) best = root
         }
@@ -2531,10 +2555,11 @@ export function apply(ctx, config) {
     // The approved media library of one workspace: the shared, permanent view
     // of everything the user approved, readable and editable from the panel.
     const libraryFor = async (scope) => {
+      const registry = ctx.get('workspaceRegistry')
       let workspace = workspaceById(scope?.workspaceId)
       let root = ''
       if (workspace !== undefined) {
-        root = String(workspace.path ?? '')
+        root = workspaceDirectoryOf(registry, workspace)
       } else if (typeof scope?.sessionId === 'string' && scope.sessionId.length > 0) {
         // The chat header knows only its Session: resolve the workspace from it.
         const agent = resolveAgent(scope.sessionId)
@@ -2542,7 +2567,6 @@ export function apply(ctx, config) {
         try {
           const cwd = ctx.workingDirectory.get(agent.session)
           root = await workspaceRootOf(agent.session, cwd)
-          const registry = ctx.get('workspaceRegistry')
           if (registry !== undefined && typeof registry.resolveByPath === 'function') {
             workspace = await registry.resolveByPath(root)
           }
